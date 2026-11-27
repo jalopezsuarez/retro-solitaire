@@ -1,0 +1,1 @@
+# solitaire-win-95
