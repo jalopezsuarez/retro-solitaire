@@ -1,6 +1,9 @@
-# Windows 3.11 Solitaire (Klondike) — Pixel-Perfect Web Clone
+# Retro Solitaire — Windows 3.11 Solitaire (Klondike) Pixel-Perfect Clone
 
 Clon **pixel-perfect** del clásico **Solitaire (`SOL.EXE` + `CARDS.DLL`) de Microsoft Windows 3.11** construido únicamente con **HTML5, CSS3 y JavaScript puro (ES5)** sin dependencias externas y 100% compatible con **iOS 12 (Safari)** y navegadores modernos de escritorio y móvil.
+
+- **Demo en vivo (GitHub Pages)**: https://jalopezsuarez.github.io/retro-solitaire/
+- **Repositorio**: https://github.com/jalopezsuarez/retro-solitaire
 
 ## Características fieles al original
 
