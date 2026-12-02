@@ -183,6 +183,7 @@
     marks: true,
     color: true,
     sound: false,
+    zoom: false, // Zoom 2x: pixel-doubles the client area only (window chrome stays 1x)
     bestTimes: {
       beginner: { time: 999, name: 'Anonymous' },
       intermediate: { time: 999, name: 'Anonymous' },
@@ -707,11 +708,28 @@
   // 3. WINDOW SIZING & BOARD ENGINE (EXACT WINMINE.EXE RULES)
   // =========================================================================
 
+  function zoomScale() {
+    return settings.zoom ? 2 : 1;
+  }
+
   function computeWindowDimensions(cols, rows) {
-    // Client: cols * 16 + 24 wide, rows * 16 + 67 high; Chrome: +2 wide (1px WS_BORDER), +40 high
+    // Client: cols * 16 + 24 wide, rows * 16 + 67 high (pixel-doubled with Zoom 2x);
+    // Chrome: +2 wide (1px WS_BORDER), +40 high (never scaled)
+    var S = zoomScale();
     return {
-      w: cols * CELL + 26,
-      h: rows * CELL + 107
+      w: (cols * CELL + 24) * S + 2,
+      h: (rows * CELL + 67) * S + 40
+    };
+  }
+
+  // Maps a desktop point into the unscaled 1x board space anchored at the client origin,
+  // so all hit-testing keeps using the original WINMINE.EXE metrics under Zoom 2x.
+  function toBoardPoint(screenPt) {
+    var S = zoomScale();
+    if (S === 1) return screenPt;
+    return {
+      x: lastClientRect.x + Math.floor((screenPt.x - lastClientRect.x) / S),
+      y: lastClientRect.y + Math.floor((screenPt.y - lastClientRect.y) / S)
     };
   }
 
@@ -1008,6 +1026,7 @@
       settings.marks = s.marks !== false;
       settings.color = s.color !== false;
       settings.sound = !!s.sound;
+      settings.zoom = !!s.zoom;
       if (s.bestTimes) {
         if (s.bestTimes.beginner) settings.bestTimes.beginner = s.bestTimes.beginner;
         if (s.bestTimes.intermediate) settings.bestTimes.intermediate = s.bestTimes.intermediate;
@@ -1293,6 +1312,7 @@
         { id: 'marks', label: '&Marks (?)', accel: '', enabled: true, checked: settings.marks },
         { id: 'color', label: 'Co&lor', accel: '', enabled: true, checked: settings.color },
         { id: 'sound', label: '&Sound', accel: '', enabled: true, checked: settings.sound },
+        { id: 'zoom', label: '&Zoom 2x', accel: '', enabled: true, checked: settings.zoom },
         { sep: true },
         { id: 'best', label: 'Best &Times...', accel: '', enabled: true },
         { sep: true },
@@ -1345,6 +1365,12 @@
       case 'sound':
         settings.sound = !settings.sound;
         if (settings.sound) playSound('tick');
+        saveState();
+        break;
+      case 'zoom':
+        settings.zoom = !settings.zoom;
+        var zDims = computeWindowDimensions(board.cols, board.rows);
+        window.USER.setWindowSize('winmine', zDims.w, zDims.h);
         saveState();
         break;
       case 'best':
@@ -1415,8 +1441,25 @@
   }
 
   function drawClient(ctx, win, clientRect) {
-    var G = window.GDI;
     lastClientRect = { x: clientRect.x, y: clientRect.y, w: clientRect.w, h: clientRect.h };
+
+    var S = zoomScale();
+    if (S === 1) {
+      paintBoard(ctx, clientRect);
+      return;
+    }
+
+    // Zoom 2x: paint the untouched 1x board through a nearest-neighbour 2x transform
+    ctx.save();
+    ctx.translate(clientRect.x, clientRect.y);
+    ctx.scale(S, S);
+    ctx.imageSmoothingEnabled = false;
+    paintBoard(ctx, { x: 0, y: 0, w: Math.round(clientRect.w / S), h: Math.round(clientRect.h / S) });
+    ctx.restore();
+  }
+
+  function paintBoard(ctx, clientRect) {
+    var G = window.GDI;
 
     var isColor = settings.color;
     var bgCol = isColor ? '#c0c0c0' : '#ffffff';
@@ -1512,8 +1555,9 @@
 
   function onPointerDown(win, localPt, screenPt, button, modifiers, isTouch) {
     var U = window.USER;
-    var sx = screenPt.x;
-    var sy = screenPt.y;
+    var pt = toBoardPoint(screenPt);
+    var sx = pt.x;
+    var sy = pt.y;
     var M = getBoardMetrics(lastClientRect);
     var btns = modifiers ? (modifiers.buttons | 0) : 0;
 
@@ -1573,8 +1617,9 @@
   }
 
   function onPointerMove(win, localPt, screenPt, modifiers) {
-    var sx = screenPt.x;
-    var sy = screenPt.y;
+    var pt = toBoardPoint(screenPt);
+    var sx = pt.x;
+    var sy = pt.y;
     var M = getBoardMetrics(lastClientRect);
     var gc = screenToGridCell(sx, sy);
 
@@ -1615,8 +1660,9 @@
   }
 
   function onPointerUp(win, localPt, screenPt) {
-    var sx = screenPt.x;
-    var sy = screenPt.y;
+    var pt = toBoardPoint(screenPt);
+    var sx = pt.x;
+    var sy = pt.y;
     var M = getBoardMetrics(lastClientRect);
 
     if (smileyDragging) {
@@ -1650,7 +1696,8 @@
   }
 
   function onTwoFingerTap(win, localPt, screenPt) {
-    var gc = screenToGridCell(screenPt.x, screenPt.y);
+    var pt = toBoardPoint(screenPt);
+    var gc = screenToGridCell(pt.x, pt.y);
     if (!gc || board.status !== 'playing') return;
     var cell = cellAt(gc.col, gc.row);
     if (!cell) return;
