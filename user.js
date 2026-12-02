@@ -1,7 +1,7 @@
 /*
  * Windows 3.11 Window Manager, Desktop, Menus, Dialogs & Task Switcher (USER.EXE + TASKMAN.EXE + WINHELP.EXE)
  * Multi-window Z-order, active/inactive captions, minimized desktop icons, WS_THICKFRAME XOR move/resize,
- * Task List, WinHelp hypertext viewer, MS-DOS Exit Windows session prompt, and crisp integer/Retina viewport.
+ * Task List, WinHelp hypertext viewer, MS-DOS Prompt session, and crisp integer/Retina viewport.
  * Pure ES5 (iOS 12 Safari compatible, zero dependencies)
  */
 (function () {
@@ -62,7 +62,11 @@
   var caretVisible = true;
   var caretAccMs = 0;
 
-  // MS-DOS session state (after File -> Exit Windows -> OK)
+  // On-screen keyboard bridge for dialog edit boxes on touch devices (hidden #win31-softkbd <input>)
+  var softKbd = null;
+  var lastPointerWasTouch = false;
+
+  // MS-DOS session state (MS-DOS Prompt / COMMAND.COM)
   var dosSession = null; // { cmd: '', lines: [...] } | null
 
   // Main animation loop accumulators
@@ -624,13 +628,35 @@
     caretVisible = true;
     caretAccMs = 0;
     modal = spec;
+    syncSoftKeyboard(true);
     requestRedraw();
     return modal;
   }
 
   function closeModal() {
     modal = null;
+    syncSoftKeyboard(false);
     requestRedraw();
+  }
+
+  // Touch devices only show their on-screen keyboard while a real text field has focus, so the
+  // focused edit box of a dialog exposing getEditField() is mirrored into the hidden <input>.
+  // The keyboard appears when summoned (dialog opened) or when a tap lands on that edit box.
+  function syncSoftKeyboard(summon, tapX, tapY) {
+    if (!softKbd) return;
+    var field = (lastPointerWasTouch && modal && modal.getEditField) ? modal.getEditField() : null;
+    if (!field) {
+      if (document.activeElement === softKbd) softKbd.blur();
+      return;
+    }
+    if (document.activeElement !== softKbd) {
+      if (!summon && !ptInRect(tapX, tapY, field.rect)) return;
+      softKbd.focus();
+    }
+    // A fully selected value is mirrored as empty, so the first typed character replaces it
+    var mirror = field.selectAll ? '' : field.text;
+    softKbd.maxLength = field.maxLen;
+    if (softKbd.value !== mirror) softKbd.value = mirror;
   }
 
   function openAboutModal(opts) {
@@ -814,16 +840,12 @@
       ownerId: 'progman',
       caption: 'Exit Windows',
       icon: window.GDI.icons.exclamation,
-      lines: ['This will end your Windows session.'],
-      buttons: [
-        { id: 'ok', label: 'OK' },
-        { id: 'cancel', label: 'Cancel' }
+      lines: [
+        'This system is a replica of Microsoft',
+        'Windows 3.11 running in your browser.',
+        'There is no Windows session to end.'
       ],
-      onResult: function (res) {
-        if (res === 'ok') {
-          enterDosSession();
-        }
-      }
+      buttons: [{ id: 'ok', label: 'OK' }]
     });
   }
 
@@ -1096,7 +1118,7 @@
   }
 
   // =========================================================================
-  // 4. MS-DOS 6.22 PROMPT (WHEN EXITING WINDOWS)
+  // 4. MS-DOS 6.22 PROMPT (COMMAND.COM)
   // =========================================================================
 
   function enterDosSession() {
@@ -1527,6 +1549,7 @@
     if (modal.onDown) {
       modal.onDown(px, py, button);
     }
+    syncSoftKeyboard(false, px, py);
   }
 
   function handleModalPointerMove(px, py) {
@@ -2145,7 +2168,11 @@
         return;
       }
       if (modal.onKey) {
+        // While the on-screen keyboard field has focus it edits natively (see its 'input' listener);
+        // only Tab, Enter and Backspace over a fully selected value are routed to the dialog.
+        if (e.target === softKbd && code !== 9 && code !== 13 && !(code === 8 && softKbd.value === '')) return;
         modal.onKey(e, code, key);
+        syncSoftKeyboard(false);
       }
       return;
     }
@@ -2326,6 +2353,7 @@
 
     canvas.addEventListener('mousedown', function (e) {
       if (Date.now() < ignoreSyntheticMouseUntil) return;
+      lastPointerWasTouch = false;
       e.preventDefault();
       if (typeof e.buttons === 'number') {
         mouseButtonsMask = e.buttons;
@@ -2374,6 +2402,7 @@
     // iOS 12 Safari Touch Support
     canvas.addEventListener('touchstart', function (e) {
       ignoreSyntheticMouseUntil = Date.now() + 800;
+      lastPointerWasTouch = true;
       if (e.cancelable) e.preventDefault();
 
       if (e.touches.length === 2) {
@@ -2450,6 +2479,26 @@
     }, false);
 
     window.addEventListener('keydown', onKeyDown, false);
+
+    // On-screen keyboard: whatever the native field holds becomes the dialog's edit box text
+    if (softKbd) {
+      softKbd.addEventListener('input', function () {
+        var field = (modal && modal.getEditField) ? modal.getEditField() : null;
+        if (!field) return;
+        var text = softKbd.value;
+        if (text.length > field.maxLen) {
+          text = text.slice(0, field.maxLen);
+          softKbd.value = text;
+        }
+        field.setText(text);
+        requestRedraw();
+      }, false);
+      softKbd.addEventListener('blur', function () {
+        // iOS 12 Safari can leave the page shifted after the keyboard is dismissed
+        window.scrollTo(0, 0);
+      }, false);
+    }
+
     window.addEventListener('resize', updateViewportSize, false);
     window.addEventListener('orientationchange', function () {
       setTimeout(updateViewportSize, 80);
@@ -2555,6 +2604,7 @@
   function boot() {
     if (booted) return;
     canvas = document.getElementById('win31-canvas');
+    softKbd = document.getElementById('win31-softkbd');
     displayCtx = canvas.getContext('2d', { alpha: false });
     fbCanvas = document.createElement('canvas');
     fbCtx = fbCanvas.getContext('2d', { alpha: false });

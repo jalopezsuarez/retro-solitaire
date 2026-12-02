@@ -732,6 +732,19 @@
         G.drawPushButton(c, canRect.x, canRect.y, canRect.w, canRect.h, 'Cancel', false, this.pressedBtn === 'cancel', false, false);
         this._L = { dRect: dRect, fRect: fRect, okRect: okRect, canRect: canRect };
       },
+      // Focused edit box, mirrored by USER into the on-screen keyboard field on touch devices
+      getEditField: function () {
+        var self = this;
+        var isDesc = this.focusField === 'desc';
+        var prop = isDesc ? 'desc' : 'grpFile';
+        return {
+          text: this[prop],
+          maxLen: 24,
+          selectAll: this.selectAll,
+          rect: this._L ? (isDesc ? this._L.dRect : this._L.fRect) : null,
+          setText: function (v) { self[prop] = v; self.selectAll = false; }
+        };
+      },
       commit: function () {
         var title = this.desc.replace(/^\s+|\s+$/g, '') || 'Group';
         var file = this.grpFile.replace(/^\s+|\s+$/g, '').toUpperCase() || 'GROUP.GRP';
