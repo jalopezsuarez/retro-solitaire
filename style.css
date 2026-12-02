@@ -61,21 +61,3 @@ body {
   -ms-interpolation-mode: nearest-neighbor;
   touch-action: none;
 }
-
-/* Invisible text field that summons the on-screen keyboard for dialog edit boxes (touch devices) */
-#win31-softkbd {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 1px;
-  border: 0;
-  outline: 0;
-  opacity: 0;
-  font-size: 16px;
-  pointer-events: none;
-  -webkit-user-select: text;
-  -moz-user-select: text;
-  -ms-user-select: text;
-  user-select: text;
-}

@@ -62,8 +62,9 @@
   var caretVisible = true;
   var caretAccMs = 0;
 
-  // On-screen keyboard bridge for dialog edit boxes on touch devices (hidden #win31-softkbd <input>)
+  // On-screen keyboard bridge for dialog edit boxes on touch devices (invisible #win31-softkbd <input>)
   var softKbd = null;
+  var softKbdBox = '';
   var lastPointerWasTouch = false;
 
   // Main animation loop accumulators
@@ -636,12 +637,58 @@
     requestRedraw();
   }
 
+  // The native text field behind the on-screen keyboard. It is built here, with inline styles, so
+  // it never depends on a cached copy of the page or its stylesheet (which disables text selection).
+  function createSoftKeyboardField() {
+    var el = document.createElement('input');
+    el.type = 'text';
+    el.id = 'win31-softkbd';
+    el.tabIndex = -1;
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('autocomplete', 'off');
+    el.setAttribute('autocorrect', 'off');
+    el.setAttribute('autocapitalize', 'off');
+    el.setAttribute('spellcheck', 'false');
+    // 16px keeps iOS Safari from zooming in on focus; the caret is the one drawn on the canvas
+    el.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;margin:0;padding:0;' +
+      'border:0;border-radius:0;outline:0;background:transparent;color:transparent;' +
+      'caret-color:transparent;opacity:0;font-size:16px;pointer-events:none;' +
+      '-webkit-appearance:none;-webkit-user-select:text;user-select:text;';
+    canvas.parentNode.appendChild(el);
+    return el;
+  }
+
+  // Lays the native field exactly over the focused edit box (desktop pixels -> CSS pixels), so a
+  // tap on the box lands on a real text field: the one gesture every touch browser answers with
+  // its keyboard. Without such an edit box the field is parked, unreachable, in the corner.
+  function placeSoftKeyboardField() {
+    var field = (lastPointerWasTouch && modal && modal.getEditField) ? modal.getEditField() : null;
+    var r = field ? field.rect : null;
+    var x = 0, y = 0, w = 1, h = 1;
+    if (r) {
+      var sx = canvas.offsetWidth / deskW;
+      var sy = canvas.offsetHeight / deskH;
+      x = Math.round(canvas.offsetLeft + r.x * sx);
+      y = Math.round(canvas.offsetTop + r.y * sy);
+      w = Math.max(1, Math.round(r.w * sx));
+      h = Math.max(1, Math.round(r.h * sy));
+    }
+    var box = x + ',' + y + ',' + w + ',' + h + (r ? ',auto' : ',none');
+    if (box === softKbdBox) return;
+    softKbdBox = box;
+    softKbd.style.left = x + 'px';
+    softKbd.style.top = y + 'px';
+    softKbd.style.width = w + 'px';
+    softKbd.style.height = h + 'px';
+    softKbd.style.pointerEvents = r ? 'auto' : 'none';
+  }
+
   // Touch devices only show their on-screen keyboard while a real text field has focus, so the
-  // focused edit box of a dialog exposing getEditField() is mirrored into the hidden <input>.
+  // focused edit box of a dialog exposing getEditField() is mirrored into the native field.
   // The keyboard appears when summoned (dialog opened) or when a tap lands on that edit box.
   function syncSoftKeyboard(summon, tapX, tapY) {
-    if (!softKbd) return;
     var field = (lastPointerWasTouch && modal && modal.getEditField) ? modal.getEditField() : null;
+    placeSoftKeyboardField();
     if (!field) {
       if (document.activeElement === softKbd) softKbd.blur();
       return;
@@ -656,8 +703,9 @@
         softKbd.removeAttribute('inputmode');
         softKbd.removeAttribute('pattern');
       }
-      // The keyboard covers the lower part of the screen: keep the dialog in the upper half
-      modal.y = Math.min(modal.y, Math.max(4, (deskH >> 1) - modal.h));
+      // The keyboard covers the lower part of the screen (well over half of it on a phone held
+      // sideways): keep the dialog in the upper third
+      modal.y = Math.min(modal.y, Math.max(4, Math.floor(deskH / 3) - modal.h));
       softKbd.focus();
     }
     // A fully selected value is mirrored as empty, so the first typed character replaces it
@@ -1372,6 +1420,7 @@
         modal.draw(ctx, cl, caretVisible);
       }
     }
+    placeSoftKeyboardField();
 
     // 6. Windows 3.11 4px Checkerboard XOR Tracking Frame (Move / Resize)
     if (winTrack && winTrack.curRect) {
@@ -2382,22 +2431,45 @@
     window.addEventListener('keydown', onKeyDown, false);
 
     // On-screen keyboard: whatever the native field holds becomes the dialog's edit box text
-    if (softKbd) {
-      softKbd.addEventListener('input', function () {
-        var field = (modal && modal.getEditField) ? modal.getEditField() : null;
-        if (!field) return;
-        var text = softKbd.value;
-        if (field.numeric) text = text.replace(/[^0-9]/g, '');
-        if (text.length > field.maxLen) text = text.slice(0, field.maxLen);
-        if (softKbd.value !== text) softKbd.value = text;
-        field.setText(text);
-        requestRedraw();
-      }, false);
-      softKbd.addEventListener('blur', function () {
-        // iOS 12 Safari can leave the page shifted after the keyboard is dismissed
-        window.scrollTo(0, 0);
-      }, false);
-    }
+    softKbd.addEventListener('input', function () {
+      var field = (modal && modal.getEditField) ? modal.getEditField() : null;
+      if (!field) return;
+      var text = softKbd.value;
+      if (field.numeric) text = text.replace(/[^0-9]/g, '');
+      if (text.length > field.maxLen) text = text.slice(0, field.maxLen);
+      if (softKbd.value !== text) softKbd.value = text;
+      field.setText(text);
+      requestRedraw();
+    }, false);
+    softKbd.addEventListener('blur', function () {
+      // iOS 12 Safari can leave the page shifted after the keyboard is dismissed
+      window.scrollTo(0, 0);
+    }, false);
+
+    // A tap on the native field (it lies over the focused edit box) is still a tap on the dialog.
+    // It is not cancelled: the device has to deliver it to the field to bring up its keyboard.
+    softKbd.addEventListener('touchstart', function (e) {
+      ignoreSyntheticMouseUntil = Date.now() + 800;
+      lastPointerWasTouch = true;
+      var t = e.changedTouches[0];
+      var pt = clientToDesktopCoords(t.clientX, t.clientY);
+      onPointerDown(pt.x, pt.y, 0, { ctrl: false, alt: false, shift: false, buttons: 1 }, true);
+    }, false);
+    softKbd.addEventListener('touchend', function (e) {
+      ignoreSyntheticMouseUntil = Date.now() + 800;
+      var t = e.changedTouches[0];
+      var pt = clientToDesktopCoords(t.clientX, t.clientY);
+      onPointerUp(pt.x, pt.y, 0, { ctrl: false, alt: false, shift: false, buttons: 0 });
+    }, false);
+
+    // Canvas edit boxes keep their caret at the end of the text: so does the native field,
+    // wherever the tap landed on it
+    document.addEventListener('selectionchange', function () {
+      var end = softKbd.value.length;
+      if (document.activeElement === softKbd && (softKbd.selectionStart !== end || softKbd.selectionEnd !== end)) {
+        softKbd.setSelectionRange(end, end);
+      }
+    }, false);
 
     window.addEventListener('resize', updateViewportSize, false);
     window.addEventListener('orientationchange', function () {
@@ -2502,7 +2574,7 @@
   function boot() {
     if (booted) return;
     canvas = document.getElementById('win31-canvas');
-    softKbd = document.getElementById('win31-softkbd');
+    softKbd = createSoftKeyboardField();
     displayCtx = canvas.getContext('2d', { alpha: false });
     fbCanvas = document.createElement('canvas');
     fbCtx = fbCanvas.getContext('2d', { alpha: false });
