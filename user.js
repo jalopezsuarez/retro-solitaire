@@ -648,12 +648,34 @@
     }
     if (document.activeElement !== softKbd) {
       if (!summon && !ptInRect(tapX, tapY, field.rect)) return;
+      // Digits-only fields ask for the numeric keypad (pattern is what iOS 12 understands)
+      if (field.numeric) {
+        softKbd.setAttribute('inputmode', 'numeric');
+        softKbd.setAttribute('pattern', '[0-9]*');
+      } else {
+        softKbd.removeAttribute('inputmode');
+        softKbd.removeAttribute('pattern');
+      }
+      // The keyboard covers the lower part of the screen: keep the dialog in the upper half
+      modal.y = Math.min(modal.y, Math.max(4, (deskH >> 1) - modal.h));
       softKbd.focus();
     }
     // A fully selected value is mirrored as empty, so the first typed character replaces it
     var mirror = field.selectAll ? '' : field.text;
     softKbd.maxLength = field.maxLen;
     if (softKbd.value !== mirror) softKbd.value = mirror;
+  }
+
+  // Describes a dialog's focused edit box (a string property plus its selectAll flag) for getEditField()
+  function editField(dlg, prop, maxLen, rect, numeric) {
+    return {
+      text: dlg[prop],
+      maxLen: maxLen,
+      selectAll: !!dlg.selectAll,
+      rect: rect,
+      numeric: !!numeric,
+      setText: function (v) { dlg[prop] = v; dlg.selectAll = false; }
+    };
   }
 
   function openAboutModal(opts) {
@@ -2365,10 +2387,9 @@
         var field = (modal && modal.getEditField) ? modal.getEditField() : null;
         if (!field) return;
         var text = softKbd.value;
-        if (text.length > field.maxLen) {
-          text = text.slice(0, field.maxLen);
-          softKbd.value = text;
-        }
+        if (field.numeric) text = text.replace(/[^0-9]/g, '');
+        if (text.length > field.maxLen) text = text.slice(0, field.maxLen);
+        if (softKbd.value !== text) softKbd.value = text;
         field.setText(text);
         requestRedraw();
       }, false);
@@ -2541,6 +2562,7 @@
     arrangeDesktopIcons: arrangeDesktopIcons,
     openModal: openModal,
     closeModal: closeModal,
+    editField: editField,
     openAboutModal: openAboutModal,
     openMessageBox: openMessageBox,
     openExitWindowsModal: openExitWindowsModal,

@@ -574,6 +574,10 @@
 
         this._L = { editRect: editRect, minRect: minRect, okRect: okRect, canRect: canRect };
       },
+      getEditField: function () {
+        if (this.focusId !== 'cmd') return null;
+        return U.editField(this, 'cmdText', 38, this._L && this._L.editRect);
+      },
       submit: function () {
         var cmd = this.cmdText;
         var rm = this.runMin;
@@ -746,18 +750,11 @@
         G.drawPushButton(c, canRect.x, canRect.y, canRect.w, canRect.h, 'Cancel', false, this.pressedBtn === 'cancel', false, false);
         this._L = { dRect: dRect, fRect: fRect, okRect: okRect, canRect: canRect };
       },
-      // Focused edit box, mirrored by USER into the on-screen keyboard field on touch devices
       getEditField: function () {
-        var self = this;
-        var isDesc = this.focusField === 'desc';
-        var prop = isDesc ? 'desc' : 'grpFile';
-        return {
-          text: this[prop],
-          maxLen: 24,
-          selectAll: this.selectAll,
-          rect: this._L ? (isDesc ? this._L.dRect : this._L.fRect) : null,
-          setText: function (v) { self[prop] = v; self.selectAll = false; }
-        };
+        var L = this._L;
+        return this.focusField === 'desc'
+          ? U.editField(this, 'desc', 24, L && L.dRect)
+          : U.editField(this, 'grpFile', 24, L && L.fRect);
       },
       commit: function () {
         var title = this.desc.replace(/^\s+|\s+$/g, '') || 'Group';
@@ -876,6 +873,12 @@
         G.drawPushButton(c, chgRect.x, chgRect.y, chgRect.w, chgRect.h, 'Change &Icon', false, this.pressedBtn === 'icon', false, false);
 
         this._L = { dRect: dRect, cRect: cRect, minRect: minRect, okRect: okRect, canRect: canRect, chgRect: chgRect };
+      },
+      getEditField: function () {
+        var L = this._L;
+        return this.focusField === 'desc'
+          ? U.editField(this, 'desc', 28, L && L.dRect)
+          : U.editField(this, 'cmd', 28, L && L.cRect);
       },
       commit: function () {
         var title = this.desc.replace(/^\s+|\s+$/g, '') || 'Program';

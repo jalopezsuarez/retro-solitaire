@@ -1155,6 +1155,9 @@
         G.drawPushButton(c, okRect.x, okRect.y, okRect.w, okRect.h, 'OK', true, this.pressedBtn === 'ok', false, false);
         this._L = { editRect: editRect, okRect: okRect };
       },
+      getEditField: function () {
+        return U.editField(this, 'playerName', 18, this._L && this._L.editRect);
+      },
       commit: function () {
         var finalName = this.playerName.replace(/^\s+|\s+$/g, '') || 'Anonymous';
         settings.bestTimes[level] = { time: newTime, name: finalName };
@@ -1230,6 +1233,11 @@
         G.drawPushButton(c, canRect.x, canRect.y, canRect.w, canRect.h, 'Cancel', false, this.pressedBtn === 'cancel', false, false);
 
         this._L = { hRect: hRect, wRect: wRect, mRect: mRect, okRect: okRect, canRect: canRect };
+      },
+      getEditField: function () {
+        var L = this._L;
+        var rects = L ? { hVal: L.hRect, wVal: L.wRect, mVal: L.mRect } : {};
+        return U.editField(this, this.focusField, 4, rects[this.focusField], true);
       },
       commit: function () {
         var r = parseInt(this.hVal, 10);
