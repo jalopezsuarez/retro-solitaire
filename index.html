@@ -6,19 +6,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Solitaire">
+  <meta name="apple-mobile-web-app-title" content="Windows 3.11">
   <meta name="theme-color" content="#c0c0c0">
-  <meta name="description" content="Pixel-perfect clone of classic Microsoft Windows 3.11 Klondike Solitaire (SOL.EXE) in pure HTML, CSS, and JavaScript with authentic menus, dialogs, animations, and persistent game state.">
-  <title>Solitaire - Windows 3.11</title>
+  <meta name="description" content="Pixel-perfect Microsoft Windows 3.11 Desktop with Program Manager (PROGMAN.EXE), Klondike Solitaire (SOL.EXE + CARDS.DLL), and Minesweeper (WINMINE.EXE) in pure HTML, CSS, and JavaScript.">
+  <title>Microsoft Windows 3.11 - Program Manager, Solitaire &amp; Minesweeper</title>
   <link id="app-favicon" rel="icon" type="image/png" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1 class="sr-only">Windows 3.11 Solitaire (Klondike)</h1>
+  <h1 class="sr-only">Microsoft Windows 3.11 Desktop — Program Manager, Solitaire, and Minesweeper</h1>
   <div id="desktop-stage">
-    <canvas id="win31-canvas" aria-label="Windows 3.11 Solitaire Application"></canvas>
+    <canvas id="win31-canvas" aria-label="Microsoft Windows 3.11 Desktop Environment"></canvas>
   </div>
-  <script src="assets.js"></script>
-  <script src="solitaire.js"></script>
+  <script src="gdi.js"></script>
+  <script src="cards.js"></script>
+  <script src="progman.js"></script>
+  <script src="sol.js"></script>
+  <script src="winmine.js"></script>
+  <script src="user.js"></script>
 </body>
 </html>
