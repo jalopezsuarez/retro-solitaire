@@ -1,7 +1,7 @@
 /*
  * Windows 3.11 Window Manager, Desktop, Menus, Dialogs & Task Switcher (USER.EXE + TASKMAN.EXE + WINHELP.EXE)
  * Multi-window Z-order, active/inactive captions, minimized desktop icons, WS_THICKFRAME XOR move/resize,
- * Task List, WinHelp hypertext viewer, MS-DOS Prompt session, and crisp integer/Retina viewport.
+ * Task List, WinHelp hypertext viewer, and crisp integer/Retina viewport.
  * Pure ES5 (iOS 12 Safari compatible, zero dependencies)
  */
 (function () {
@@ -65,9 +65,6 @@
   // On-screen keyboard bridge for dialog edit boxes on touch devices (hidden #win31-softkbd <input>)
   var softKbd = null;
   var lastPointerWasTouch = false;
-
-  // MS-DOS session state (MS-DOS Prompt / COMMAND.COM)
-  var dosSession = null; // { cmd: '', lines: [...] } | null
 
   // Main animation loop accumulators
   var booted = false;
@@ -1118,58 +1115,7 @@
   }
 
   // =========================================================================
-  // 4. MS-DOS 6.22 PROMPT (COMMAND.COM)
-  // =========================================================================
-
-  function enterDosSession() {
-    closeModal();
-    openMenu = null;
-    dosSession = {
-      cmd: '',
-      lines: [
-        'Microsoft(R) MS-DOS(R) Version 6.22',
-        '             (C)Copyright Microsoft Corp 1981-1994.',
-        '',
-        'Type WIN and press Enter (or click/tap) to start Windows 3.11.',
-        ''
-      ]
-    };
-    requestRedraw();
-  }
-
-  function exitDosToWindows(specificAppId) {
-    dosSession = null;
-    var pm = windowMap.progman;
-    if (pm) {
-      pm.closed = false;
-    }
-    if (specificAppId && windowMap[specificAppId]) {
-      launchApp(specificAppId, false);
-    } else {
-      syncFocusFallback();
-    }
-    requestRedraw();
-  }
-
-  function renderDosSession() {
-    var G = window.GDI;
-    ctx.fillStyle = G.COLORS.black;
-    ctx.fillRect(0, 0, deskW, deskH);
-    var y = 14;
-    for (var i = 0; i < dosSession.lines.length; i++) {
-      G.drawTextOn(ctx, dosSession.lines[i], 12, y, G.COLORS.btnFace, false);
-      y += 18;
-    }
-    var promptStr = 'C:\\WINDOWS>' + dosSession.cmd;
-    var pw = G.drawTextOn(ctx, promptStr, 12, y, G.COLORS.btnFace, false);
-    if (caretVisible) {
-      ctx.fillStyle = G.COLORS.btnFace;
-      ctx.fillRect(12 + pw + 1, y + 12, 8, 2);
-    }
-  }
-
-  // =========================================================================
-  // 5. PERSISTENCE (LOCALSTORAGE)
+  // 4. PERSISTENCE (LOCALSTORAGE)
   // =========================================================================
 
   function saveDesktopState() {
@@ -1269,7 +1215,7 @@
   }
 
   // =========================================================================
-  // 6. VIEWPORT SIZING & RENDER PIPELINE
+  // 5. VIEWPORT SIZING & RENDER PIPELINE
   // =========================================================================
 
   function clampWindowToDesktop(w) {
@@ -1332,12 +1278,6 @@
   function renderFrame() {
     var G = window.GDI;
     ctx.imageSmoothingEnabled = false;
-
-    if (dosSession) {
-      renderDosSession();
-      flushPrescale();
-      return;
-    }
 
     // 1. Official Windows 3.11 #c0c0c0 Desktop
     ctx.fillStyle = G.COLORS.desktop;
@@ -1432,7 +1372,7 @@
   }
 
   // =========================================================================
-  // 7. INPUT HIT-TESTING & EVENT ROUTING
+  // 6. INPUT HIT-TESTING & EVENT ROUTING
   // =========================================================================
 
   function getResizeEdgeForWindow(w, px, py, isTouch) {
@@ -1485,11 +1425,6 @@
   function updateMouseCursor(px, py) {
     var G = window.GDI;
     if (!G || !G.cursors.arrow) return;
-
-    if (dosSession) {
-      canvas.style.cursor = G.cursors.arrow;
-      return;
-    }
 
     if (modal) {
       if (modal.getCursor) {
@@ -1591,13 +1526,6 @@
   }
 
   function onPointerDown(px, py, button, modifiers, isTouch) {
-    if (dosSession) {
-      if (isTouch || button === 0) {
-        exitDosToWindows();
-      }
-      return;
-    }
-
     if (modal) {
       handleModalPointerDown(px, py, button);
       return;
@@ -1872,8 +1800,6 @@
   }
 
   function onPointerMove(px, py, modifiers) {
-    if (dosSession) return;
-
     if (modal) {
       handleModalPointerMove(px, py);
       return;
@@ -2018,8 +1944,6 @@
   }
 
   function onPointerUp(px, py, button, modifiers) {
-    if (dosSession) return;
-
     if (modal) {
       handleModalPointerUp(px, py, button);
       return;
@@ -2114,51 +2038,6 @@
   function onKeyDown(e) {
     var key = e.key || '';
     var code = e.keyCode || 0;
-
-    if (dosSession) {
-      e.preventDefault();
-      if (code === 13) {
-        var trimmed = dosSession.cmd.replace(/^\s+|\s+$/g, '').toLowerCase();
-        dosSession.lines.push('C:\\WINDOWS>' + dosSession.cmd);
-        dosSession.cmd = '';
-        if (trimmed === '' || trimmed === 'win' || trimmed === 'win.com' || trimmed === 'progman' || trimmed === 'exit') {
-          exitDosToWindows();
-          return;
-        } else if (trimmed === 'sol' || trimmed === 'sol.exe') {
-          exitDosToWindows('sol');
-          return;
-        } else if (trimmed === 'winmine' || trimmed === 'winmine.exe') {
-          exitDosToWindows('winmine');
-          return;
-        } else if (trimmed === 'cls') {
-          dosSession.lines = [];
-        } else if (trimmed === 'ver') {
-          dosSession.lines.push('');
-          dosSession.lines.push('MS-DOS Version 6.22');
-          dosSession.lines.push('');
-        } else if (trimmed === 'dir') {
-          dosSession.lines.push(' Volume in drive C is MS-DOS_6');
-          dosSession.lines.push(' Directory of C:\\WINDOWS');
-          dosSession.lines.push('PROGMAN  EXE     115,312 11-01-93   3:11a');
-          dosSession.lines.push('SOL      EXE     180,688 11-01-93   3:11a');
-          dosSession.lines.push('WINMINE  EXE      27,776 11-01-93   3:11a');
-          dosSession.lines.push('CARDS    DLL     149,552 11-01-93   3:11a');
-          dosSession.lines.push('USER     EXE     264,096 11-01-93   3:11a');
-          dosSession.lines.push('GDI      EXE     220,800 11-01-93   3:11a');
-        } else {
-          dosSession.lines.push('Bad command or file name');
-        }
-        if (dosSession.lines.length > 18) {
-          dosSession.lines = dosSession.lines.slice(dosSession.lines.length - 18);
-        }
-      } else if (code === 8) {
-        dosSession.cmd = dosSession.cmd.slice(0, -1);
-      } else if (key && key.length === 1 && !e.ctrlKey && !e.altKey && dosSession.cmd.length < 40) {
-        dosSession.cmd += key;
-      }
-      requestRedraw();
-      return;
-    }
 
     if (modal) {
       if (code === 27) {
@@ -2327,7 +2206,7 @@
   }
 
   // =========================================================================
-  // 8. DOM EVENT BINDINGS & MAIN LOOP
+  // 7. DOM EVENT BINDINGS & MAIN LOOP
   // =========================================================================
 
   function clientToDesktopCoords(clientX, clientY) {
@@ -2446,7 +2325,7 @@
       if (twoFingerTapCandidate && e.touches.length === 0) {
         twoFingerTapCandidate = false;
         mouseButtonsMask = 0;
-        if (!modal && !openMenu && !dosSession) {
+        if (!modal && !openMenu) {
           var hitW = findTopHitWindow(twoFingerPt.x, twoFingerPt.y, true);
           if (hitW && hitW.onTwoFingerTap) {
             activateWindow(hitW.id);
@@ -2517,8 +2396,8 @@
     if (dtMs > 250) dtMs = 250;
     lastRafTime = timestamp;
 
-    // Blinking text-caret timer (500ms) for modal dialogs & MS-DOS prompt
-    if (modal || dosSession) {
+    // Blinking text-caret timer (500ms) for modal dialogs
+    if (modal) {
       caretAccMs += dtMs;
       if (caretAccMs >= 500) {
         caretAccMs %= 500;
@@ -2541,13 +2420,11 @@
       steps1000++;
     }
 
-    if (!dosSession) {
-      var activeWin = getActiveWindow();
-      for (var i = 0; i < windows.length; i++) {
-        var w = windows[i];
-        if (w.onTick) {
-          w.onTick(w, dtMs, steps250, steps1000, !modal && activeWin === w);
-        }
+    var activeWin = getActiveWindow();
+    for (var i = 0; i < windows.length; i++) {
+      var w = windows[i];
+      if (w.onTick) {
+        w.onTick(w, dtMs, steps250, steps1000, !modal && activeWin === w);
       }
     }
 
@@ -2669,7 +2546,6 @@
     openExitWindowsModal: openExitWindowsModal,
     openTaskListModal: openTaskListModal,
     openWinHelpModal: openWinHelpModal,
-    enterDosSession: enterDosSession,
     requestRedraw: requestRedraw,
     saveDesktopState: saveDesktopState,
     ptInRect: ptInRect

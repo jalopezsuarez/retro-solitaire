@@ -94,7 +94,7 @@
         '- File -> Properties (Alt+Enter) edits an',
         '  item title, command line, or icon.',
         '- File -> Run runs SOL.EXE, WINMINE.EXE,',
-        '  TASKMAN.EXE, WINHELP.EXE, or COMMAND.COM.',
+        '  TASKMAN.EXE, or WINHELP.EXE.',
         '',
         { label: 'Back to Help Index', link: 'contents' }
       ]
@@ -155,7 +155,6 @@
         selectedIdx: 0,
         items: [
           { title: 'Task List', cmd: 'TASKMAN.EXE', iconKey: 'taskman', runMin: false },
-          { title: 'MS-DOS Prompt', cmd: 'COMMAND.COM', iconKey: 'msdos', runMin: false },
           { title: 'Windows Help', cmd: 'WINHELP.EXE', iconKey: 'winhelp', runMin: false }
         ]
       },
@@ -289,6 +288,22 @@
     } catch (e) {}
   }
 
+  // States saved by earlier versions may still hold the program item of a retired application
+  function dropRetiredItems() {
+    for (var i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      var kept = [];
+      for (var k = 0; g.items && k < g.items.length; k++) {
+        if (!/^\s*(command(\.com)?|dos|dosprmpt\.pif)\s*$/i.test(g.items[k].cmd || '')) kept.push(g.items[k]);
+      }
+      if (g.items && kept.length !== g.items.length) {
+        g.items = kept;
+        g.selectedIdx = Math.max(0, Math.min(kept.length - 1, g.selectedIdx | 0));
+        if (options.autoArrange) arrangeGroupItems(g, g.w - 8);
+      }
+    }
+  }
+
   function loadState() {
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
@@ -303,6 +318,7 @@
         options.saveSettings = parsed.options.saveSettings !== false;
       }
       groups = parsed.groups;
+      dropRetiredItems();
       activeGroupId = parsed.activeGroupId || groups[groups.length - 1].id;
       if (!findGroup(activeGroupId)) {
         activeGroupId = groups[groups.length - 1].id;
@@ -334,8 +350,6 @@
       window.USER.launchApp('progman', !!runMin);
     } else if (base === 'taskman' || base === 'taskman.exe') {
       window.USER.openTaskListModal();
-    } else if (base === 'command' || base === 'command.com' || base === 'dos' || base === 'dosprmpt.pif') {
-      window.USER.enterDosSession();
     } else if (base === 'winhelp' || base === 'winhelp.exe' || base === 'progman.hlp') {
       openProgmanHelp('contents');
     } else if (base === 'sol.hlp') {
@@ -824,7 +838,7 @@
     var U = window.USER;
     var isNew = itemIdx < 0;
     var cur = isNew ? { title: 'Minesweeper', cmd: 'WINMINE.EXE', iconKey: 'winmine', runMin: false } : group.items[itemIdx];
-    var iconOrder = ['sol', 'winmine', 'progman', 'msdos', 'taskman', 'winhelp'];
+    var iconOrder = ['sol', 'winmine', 'progman', 'taskman', 'winhelp'];
 
     U.openModal({
       kind: 'progman_item_props',
