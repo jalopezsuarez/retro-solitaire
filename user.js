@@ -329,6 +329,7 @@
         focusTarget = { kind: 'icon', id: w.id };
       }
     }
+    updateViewportSize();
     saveDesktopState();
     requestRedraw();
   }
@@ -347,6 +348,7 @@
     } else if (wasMin) {
       w.maximized = !!(w.wasMaximized && w.maximizable);
     }
+    updateViewportSize();
     clampWindowToDesktop(w);
     activateWindow(w.id);
   }
@@ -396,6 +398,7 @@
     w.maximized = false;
     w.wasMaximized = false;
     if (w.saveAppState) w.saveAppState();
+    updateViewportSize();
     syncFocusFallback();
     var topOpen = getActiveWindow();
     if (topOpen) updateFavicon(topOpen);
@@ -420,11 +423,13 @@
         w.iconX = pos.x;
         w.iconY = pos.y;
       }
+      updateViewportSize();
       saveDesktopState();
       requestRedraw();
       return true;
     }
     w.minimized = false;
+    updateViewportSize();
     clampWindowToDesktop(w);
     activateWindow(w.id);
     return true;
@@ -435,6 +440,7 @@
     if (!w) return;
     w.w = newW | 0;
     w.h = newH | 0;
+    updateViewportSize();
     if (w.x + w.w > deskW - 2) {
       w.x = Math.max(2, deskW - w.w - 4);
     }
@@ -640,13 +646,39 @@
     return { x: x | 0, y: y | 0 };
   }
 
+  function modalScale(m) {
+    return (m && m.scale > 1) ? m.scale : 1;
+  }
+
+  function toModalLogicalPt(m, px, py) {
+    var S = modalScale(m);
+    if (S === 1) return { x: px, y: py };
+    return {
+      x: m.x + Math.floor((px - m.x) / S),
+      y: m.y + Math.floor((py - m.y) / S)
+    };
+  }
+
+  function modalFieldDesktopRect(m, r) {
+    if (!m || !r) return r;
+    var S = modalScale(m);
+    if (S === 1) return r;
+    return {
+      x: m.x + (r.x - m.x) * S,
+      y: m.y + (r.y - m.y) * S,
+      w: r.w * S,
+      h: r.h * S
+    };
+  }
+
   function openModal(spec) {
     openMenu = null;
     hoverMenuIndex = -1;
     menuBarDrag = false;
+    var S = modalScale(spec);
     var pos = (typeof spec.x === 'number' && typeof spec.y === 'number')
       ? { x: spec.x | 0, y: spec.y | 0 }
-      : centerDialog(spec.w, spec.h, spec.ownerId, !!spec.centerOnDesktop);
+      : centerDialog(spec.w * S, spec.h * S, spec.ownerId, !!spec.centerOnDesktop);
     spec.x = pos.x;
     spec.y = pos.y;
     spec.sysPressed = false;
@@ -700,7 +732,7 @@
   // keyboard. Without a text target the field is parked, unreachable, in the corner.
   function placeSoftKeyboardField() {
     var field = getSoftKbdField();
-    var r = field ? field.rect : null;
+    var r = field ? (modal ? modalFieldDesktopRect(modal, field.rect) : field.rect) : null;
     var mode = field ? (field.stream ? 'stream' : 'mirror') : '';
     if (mode !== softKbdMode) {
       softKbdMode = mode;
@@ -744,12 +776,13 @@
     var field = getSoftKbdField();
     placeSoftKeyboardField();
     if (!field) return;
+    var hitRect = modal ? modalFieldDesktopRect(modal, field.rect) : field.rect;
     var focused = document.activeElement === softKbd;
     if (field.stream) {
-      if (!focused && ptInRect(tapX, tapY, field.rect)) softKbd.focus();
+      if (!focused && ptInRect(tapX, tapY, hitRect)) softKbd.focus();
       return;
     }
-    if (!focused && !summon && !ptInRect(tapX, tapY, field.rect)) return;
+    if (!focused && !summon && !ptInRect(tapX, tapY, hitRect)) return;
     if (!focused || summon) {
       // Digits-only fields ask for the numeric keypad (pattern is what iOS 12 understands)
       if (field.numeric) {
@@ -761,7 +794,8 @@
       }
       // The keyboard covers the lower part of the screen (well over half of it on a phone held
       // sideways): keep the dialog in the upper third
-      modal.y = Math.min(modal.y, Math.max(4, Math.floor(deskH / 3) - modal.h));
+      var mh = modal.h * modalScale(modal);
+      modal.y = Math.min(modal.y, Math.max(4, Math.floor(deskH / 3) - mh));
     }
     if (!focused) softKbd.focus();
     // A fully selected value is mirrored as empty, so the first typed character replaces it
@@ -1403,11 +1437,24 @@
     var vh = window.innerHeight || document.documentElement.clientHeight || 480;
     var dpr = window.devicePixelRatio || 1;
 
+    // Ensure desktop workspace accommodates any open fixed-size window (e.g. Bang! Bang! or Zoom 2x)
+    var minDeskW = 640;
+    var minDeskH = 480;
+    for (var k = 0; k < windows.length; k++) {
+      var ow = windows[k];
+      if (!ow.closed && !ow.minimized && !ow.resizable) {
+        if (ow.w + 8 > minDeskW) minDeskW = ow.w + 8;
+        if (ow.h + 8 > minDeskH) minDeskH = ow.h + 8;
+      }
+    }
+    var fitMinW = Math.max(600, minDeskW);
+    var fitMinH = Math.max(440, minDeskH);
+
     var cssW, cssH;
-    if (vw >= 600 && vh >= 440) {
+    if (vw >= fitMinW && vh >= fitMinH) {
       useSharpPrescale = false;
       ctx = displayCtx;
-      var intScale = Math.max(1, Math.floor(Math.min(vw / 640, vh / 480)));
+      var intScale = Math.max(1, Math.floor(Math.min(vw / minDeskW, vh / minDeskH)));
       deskW = Math.floor(vw / intScale);
       deskH = Math.floor(vh / intScale);
       cssW = deskW * intScale;
@@ -1418,9 +1465,9 @@
     } else {
       useSharpPrescale = true;
       ctx = fbCtx;
-      var fitScale = Math.min(vw / 600, vh / 440);
-      deskW = Math.max(600, Math.round(vw / fitScale));
-      deskH = Math.max(440, Math.round(vh / fitScale));
+      var fitScale = Math.min(vw / fitMinW, vh / fitMinH);
+      deskW = Math.max(fitMinW, Math.round(vw / fitScale));
+      deskH = Math.max(fitMinH, Math.round(vh / fitScale));
       cssW = vw;
       cssH = vh;
 
@@ -1514,10 +1561,21 @@
 
     // 5. Modal Dialog
     if (modal) {
+      var mScale = modalScale(modal);
+      if (mScale > 1) {
+        ctx.save();
+        ctx.translate(modal.x, modal.y);
+        ctx.scale(mScale, mScale);
+        ctx.translate(-modal.x, -modal.y);
+        ctx.imageSmoothingEnabled = false;
+      }
       var cl = G.drawDialogFrame(ctx, modal);
       modal._client = cl;
       if (modal.draw) {
         modal.draw(ctx, cl, caretVisible);
+      }
+      if (mScale > 1) {
+        ctx.restore();
       }
     }
     placeSoftKeyboardField();

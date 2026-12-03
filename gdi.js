@@ -93,6 +93,7 @@
     "windows": ".X.G0.L0F.G0..0.D0..0J.G00..0.0A.0L.F0..00.0A.0A199002240A.D9.B0..0.A009B002B00.D9..9.D9.009B002B00.F99..9.9A.009B002B00.F9..99.9A.009B002B00.D0.B9..9.A00910D4200.D0..0.D0.0L.F00..0.0A.0A4cc00bb30A.F0..00.0A.00cB00bB00.Dc.B0..0.A00cB00bB00.Dc..c.Dc.00cB00bB00.Fcc..c.cA.00cB00bB00.Fc..cc.cA.00c40D3b00.D0.Bc..c.A0L.D0..0.D0.0L.F00..0.0A.0B.D0B.F0..00.0A.00.H00.I0..0.X.X.A0.0.0.0..00..00.00.00.0C.C0A.00..0.0.0.0.0.0.0.0..0.D0.0.00..00..0.0..00.0.00.0.D0.0.0.0A.0.00..00.0..0..0.X.J0.0.0.0..0.00.A00..0.0.00.D0.0.0.00.0.0.0.0..0.0.0.0.E0A.0.0.00.0.0.0..0.0A..0.D0.0.0.0..0.00.A00..0.0.00.A",
     "sol": ".X.N0L.O0fL0.N08M0.N07L0.L0L8770.K0fL0870.K0ff1fF1ff0870.K0f1AfD1Af0870.K0f1AfD1Af0800.K0ff1fF1ff00880.I0D7fA0E88770.G007B077ff07Cf0770.G07070C770D7f800.I00704B004C07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J0704I07f880.J070K7f80.K07Mf0.L0O.G",
     "winmine": ".X.X.X.00.X.A0f00.X..0f00.X0F.P00..00fC7A00..00.I00f00fB7ff7ff7700f00.H0Bff7A8f7787A0C.I00ff7ff87D8770A.J0fB7G8870A.J0f7C88778870870A.I0ff78778F78080A.H0f7ff78770A8E0A.F0A77f87880ff808B080C.C0ff0ff878A0ff80080880B880.B0B7ff77880880B8080E.C0A7f7A8A0D88080C.F007A8C0D80C.H00877808080C8080B.I008088080880080D.J0A8008080880080C.K0B80080H.L0P.K080N80.J0R.K00.A0F.A00.S0080.X..0080.X.A00.X.X.X.",
+    "bangbang": "0X0B..0eXee0..0eR0BeB0880eQ0ff780eA0880eP07f77880ee0880eP08778A0ee0880eP08D0ee0880eP08D0ee0880eQ08B0eA0880eJ9eE0BeB0880eJ9beL0880eJ9b9eK0880eG0ee9b9beJ0880eF080e9CeI0880eE08A0ee9bAeH0880eD08f7880e9CeG0880eC08f78B0eL0880eB08f78D0eK0880eA08f78F0eJ0880ee08f78F0eK0880ee0878F0eJ0A880ee08G0eI0A20880ee0080A8A0eH0A2A0880eA0D80eF0B2C0880eA0EeC0C2F0880eA0EeA0A2J0880M2L08802X2208802X220880X0B88..8X8B..8X8B",
     "notepad": ".X.M00.00.00.00.00.00.L0f00f00f00f00f00f0A.I0e0e707e0e707e0e707600.H07e7e7e7e7e7e7e7e760780.F07e7e7e7e7e7e7e7e7e60780.F0e7e7e7e7e7e7e7e7e607780.E0e7e70He7e7607780.E07e7e7e7e7e7e7e7e7607A80.D07e7e0H7e7e607A80.D0e7e7e7e7e7e7e7e7e608A780.C0e7e7e7e7e7e7e7e7e76077f780.C07e7e7e7e7e7e7e7e7607Af780.B07e7e7e7e7e7e7e7e7e608B780.B0e7e7e7e7e7e7e7e7e607Aff780.A0e7e7e7e7e7e7e7e7e7607Aff780.A07e7e7e7e7e7e7e7e7608D780..07e7e7e7e7e7e7e7e7e607AfA780..0e7e7e7e7e7e7e7e7e607BfA780..06P08E780.A0P7BfB780.H07LfB780.H08P780.H07KfC780.H07KfC780.H08P780.H07IfE780.H0fO7780.I07O880.J08O0.L0O.X.H",
     "calc": ".X.X.X.X.X.X.X.I0X0A..0eXee60.0e660M6H50.0e6607Ke6Hc0.0e660fKe6H50.0e660eL6Hc0.0e6X650.0e6A706f706f706f706f706f7066c0.0e66770677067706770677067706650.0e660A60A60A60A60A60A66c0.0e6X650.0e6A706f706f706f706f706f7066c0.0e66770677067706770677067706650.0e660A60A60A60A60A60A66c0.0e6X650.0e6A706f706f706f706fD066c0.0e667706770677067706f7C06650.0e660A60A60A60A60E66c0.0e6X650.0c5c5c5c5c5c5c5c5c5c5c5c5c5c5c0..0X0A.X.X.X.X.X.X.D",
     "winhelp": ".I0F.T00fbfbfbfb00.Q0bfbfbfbfbfbf0.O0Gbfbfbb0.M08bF80fbB0.K0bJ0bA70.J0bL0b7b80.H0bN0b8b0.H0bN88b80.G0bP08b0.G0bE0AbF0b80.F0bE080.0bE0880.F0bD08b0..0bD080.G0bD0b0.A0bD080.G0bD00.B0bD00.H0F.B0bD80.T0bE0.T0bE08I.I0bE008J.H8bD0b08J.G0bD80808J.G0bD08b0.B8F.G0bD0b0..8G.I0bD00808E.L0Fb008C.O0bD0808A.P0F8b088.Q0bD0b808.R0bD08b0.S0bD0b0.T0bD00.U0F.M",
@@ -428,6 +429,29 @@
       '...#...',
       '###.###'
     ], 3, 8, 'text');
+
+    cursors.wait = cursorFromGrid([
+      '##############',
+      '#WWWWWWWWWWWW#',
+      '##############',
+      '.#WWWWWWWWWW#.',
+      '.#W#W#W#W#WW#.',
+      '..#WW#W#W#W#..',
+      '..#WWWWWWWW#..',
+      '...#WW#W#W#...',
+      '....#WWWW#....',
+      '.....#WW#.....',
+      '.....#WW#.....',
+      '....#WWWW#....',
+      '...#WWWWWW#...',
+      '..#WWW#WWWW#..',
+      '..#WW#W#WWW#..',
+      '.#WW#W#W#WWW#.',
+      '.#W#W#W#W#WW#.',
+      '##############',
+      '#WWWWWWWWWWWW#',
+      '##############'
+    ], 7, 10, 'wait');
   }
 
   function buildIcons() {
@@ -865,20 +889,31 @@
     if (opts.menus && opts.menus.length > 0) {
       menuBarRect = { x: innerX, y: curY, w: innerW, h: 18 };
       var tabX = innerX + 2;
+      var rightEdgeX = innerX + innerW - 2;
       if (opts.mdiMaximizedChild) {
         mdiSysRect = { x: innerX, y: curY, w: 18, h: 18 };
         mdiRestoreRect = { x: innerX + innerW - 18, y: curY, w: 18, h: 18 };
         tabX = innerX + 20;
+        rightEdgeX = mdiRestoreRect.x - 2;
       }
       for (var i = 0; i < opts.menus.length; i++) {
         var m = opts.menus[i];
         var tw = measureText(m.label, true) + 16;
+        var tx = tabX;
+        if (m.rightAlign) {
+          tx = Math.max(tabX, rightEdgeX - tw);
+          rightEdgeX = tx;
+        } else {
+          tabX += tw;
+        }
         menuTabs.push({
           id: m.id,
           label: m.label,
-          rect: { x: tabX, y: curY, w: tw, h: 18 }
+          isCommand: !!m.isCommand,
+          enabled: m.enabled !== false,
+          rightAlign: !!m.rightAlign,
+          rect: { x: tx, y: curY, w: tw, h: 18 }
         });
-        tabX += tw;
       }
       curY += 19;
     }
@@ -940,7 +975,7 @@
         ctx.fillRect(wr.x + wr.w - 3, wr.y + wr.h - 23, 2, 1);
       }
     } else if (f > 0) {
-      // 1px black WS_BORDER (e.g. WINMINE.EXE)
+      // 1px black WS_BORDER (e.g. WINMINE.EXE, BANGBANG.EXE)
       drawBox(ctx, wr.x, wr.y, wr.w, wr.h, COLORS.black);
     }
 
@@ -1014,7 +1049,8 @@
 
       for (var i = 0; i < parts.menuTabs.length; i++) {
         var tab = parts.menuTabs[i];
-        var sel = opts.openMenuId === tab.id;
+        var tabEnabled = tab.enabled !== false;
+        var sel = opts.openMenuId === tab.id && tabEnabled;
         if (sel) {
           ctx.fillStyle = COLORS.menuHighlight;
           ctx.fillRect(tab.rect.x, tab.rect.y, tab.rect.w, tab.rect.h);
@@ -1024,7 +1060,7 @@
           tab.label,
           tab.rect.x + 8,
           tab.rect.y + 1,
-          sel ? COLORS.menuHighlightText : COLORS.menuText,
+          !tabEnabled ? COLORS.disabledText : (sel ? COLORS.menuHighlightText : COLORS.menuText),
           true
         );
       }
@@ -1115,14 +1151,30 @@
     var w = m.w | 0;
     var h = m.h | 0;
 
-    ctx.fillStyle = COLORS.dlgBorder;
+    ctx.fillStyle = m.borderColor || COLORS.dlgBorder;
     ctx.fillRect(x, y, w, h);
     drawBox(ctx, x, y, w, h, COLORS.black);
-    drawBox(ctx, x + 4, y + 4, w - 8, h - 8, COLORS.black);
+    if (m.innerBorder !== false) {
+      drawBox(ctx, x + 4, y + 4, w - 8, h - 8, COLORS.black);
+    }
 
     var cx = x + 5;
     var cy = y + 5;
     var cw = w - 10;
+
+    if (m.noCaption) {
+      var ncH = h - 10;
+      ctx.fillStyle = COLORS.white;
+      ctx.fillRect(cx, cy, cw, ncH);
+      return {
+        cx: cx,
+        cy: cy,
+        cw: cw,
+        ch: ncH,
+        sysRect: null,
+        titleRect: m.draggableTop ? { x: cx, y: cy, w: cw, h: 16 } : null
+      };
+    }
 
     ctx.fillStyle = COLORS.activeCaption;
     ctx.fillRect(cx, cy, cw, 18);
