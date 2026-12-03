@@ -18,161 +18,14 @@
     expert: { cols: 30, rows: 16, mines: 99 }
   };
 
-  var NUM_COLORS = [
-    null,
-    '#0000ff', // 1: Bright Blue
-    '#008000', // 2: Green
-    '#ff0000', // 3: Bright Red
-    '#000080', // 4: Dark Navy
-    '#800000', // 5: Maroon
-    '#008080', // 6: Teal
-    '#000000', // 7: Black
-    '#808080'  // 8: Dark Gray
-  ];
-
-  // Crisp bold 10x11 WINMINE.EXE numeral bitmaps
-  var DIGIT_BITMAPS = {
-    1: [
-      '....##....',
-      '...###....',
-      '..####....',
-      '....##....',
-      '....##....',
-      '....##....',
-      '....##....',
-      '....##....',
-      '....##....',
-      '..######..',
-      '..........'
-    ],
-    2: [
-      '.#######..',
-      '##.....##.',
-      '.......##.',
-      '......###.',
-      '....####..',
-      '..####....',
-      '.###......',
-      '##........',
-      '#########.',
-      '#########.',
-      '..........'
-    ],
-    3: [
-      '.#######..',
-      '##.....##.',
-      '.......##.',
-      '......##..',
-      '..#####...',
-      '......##..',
-      '.......##.',
-      '##.....##.',
-      '.#######..',
-      '..........',
-      '..........'
-    ],
-    4: [
-      '.....###..',
-      '....####..',
-      '...##.##..',
-      '..##..##..',
-      '.##...##..',
-      '#########.',
-      '#########.',
-      '......##..',
-      '......##..',
-      '......##..',
-      '..........'
-    ],
-    5: [
-      '#########.',
-      '##........',
-      '##........',
-      '########..',
-      '.......##.',
-      '.......##.',
-      '.......##.',
-      '##.....##.',
-      '.#######..',
-      '..........',
-      '..........'
-    ],
-    6: [
-      '..######..',
-      '.##.......',
-      '##........',
-      '########..',
-      '###....##.',
-      '##.....##.',
-      '##.....##.',
-      '###...###.',
-      '.#######..',
-      '..........',
-      '..........'
-    ],
-    7: [
-      '#########.',
-      '#########.',
-      '......###.',
-      '.....###..',
-      '....###...',
-      '....##....',
-      '...##.....',
-      '...##.....',
-      '...##.....',
-      '..........',
-      '..........'
-    ],
-    8: [
-      '.#######..',
-      '##.....##.',
-      '##.....##.',
-      '.#######..',
-      '###...###.',
-      '##.....##.',
-      '##.....##.',
-      '###...###.',
-      '.#######..',
-      '..........',
-      '..........'
-    ]
-  };
-
-  // 17x17 Smiley face interiors (centered inside 24x24 3D button)
-  var FACE_BASE = [
-    '.....#######.....',
-    '...##YYYYYYY##...',
-    '..#YYYYYYYYYYY#..',
-    '.#YYYYYYYYYYYYY#.',
-    '.#YYYYYYYYYYYYY#.',
-    '#YYYYYYYYYYYYYYY#',
-    '#YYYYYYYYYYYYYYY#',
-    '#YYYYYYYYYYYYYYY#',
-    '#YYYYYYYYYYYYYYY#',
-    '#YYYYYYYYYYYYYYY#',
-    '#YYYYYYYYYYYYYYY#',
-    '#YYYYYYYYYYYYYYY#',
-    '.#YYYYYYYYYYYYY#.',
-    '.#YYYYYYYYYYYYY#.',
-    '..#YYYYYYYYYYY#..',
-    '...##YYYYYYY##...',
-    '.....#######.....'
-  ];
-
-  // 7-segment bitmask: [a, b, c, d, e, f, g]
-  var LED_SEGMENTS = {
-    '0': [1, 1, 1, 1, 1, 1, 0],
-    '1': [0, 1, 1, 0, 0, 0, 0],
-    '2': [1, 1, 0, 1, 1, 0, 1],
-    '3': [1, 1, 1, 1, 0, 0, 1],
-    '4': [0, 1, 1, 0, 0, 1, 1],
-    '5': [1, 0, 1, 1, 0, 1, 1],
-    '6': [1, 0, 1, 1, 1, 1, 1],
-    '7': [1, 1, 1, 0, 0, 0, 0],
-    '8': [1, 1, 1, 1, 1, 1, 1],
-    '9': [1, 1, 1, 1, 0, 1, 1],
-    '-': [0, 0, 0, 0, 0, 0, 1],
-    ' ': [0, 0, 0, 0, 0, 0, 0]
+  // Genuine 1:1 original WINMINE.EXE resource bitmaps (Color + Monochrome)
+  var WINMINE_BMPS = {
+    blocks: 'fM7fL78ff7J88ff7J88ff7J88ff7J88ff7J88ff7J88ff7J88ff7J88ff7J88ff7J88ff7J88ff7J88f78L78MfM7fL78ff7J88ff7C997C88ff7A9B7C88ff779C7C88ff7A9B7C88ff7C997C88ff7D07C88ff7D07C88ff7B0B7B88ff770F7788ff770F7788ff7J88f78L78MfM7fL78ff7J88ff7B0B7B88ff7A0077007A88ff7A0077007A88ff7E007A88ff7D007B88ff7C007C88ff7C007C88ff7J88ff7C007C88ff7C007C88ff7J88f78L78X8D9M89E09E89E09E89A090C909A89B0E9B89A00ff0C9A89A00ff0C9A890K989A0G9A89A0G9A89B0E9B89A090C909A89E09E89E09E89M8O7M87E07E87997B07B9978779970C7997787A990C997A87A099f009907A87A0099099007A870C9A0C787A0A9A0A7A87A0099099007A87B990A997B87A990C997A877997A07A997787997B07B99787M8O7M87E07E87E07E87A070C707A87B0E7B87A00ff0C7A87A00ff0C7A870K787A0G7A87A0G7A87B0E7B87A070C707A87E07E87E07E87M8O7M87M87M87D0B7C87C0077007B87C0077007B87G007B87F007C87E007D87E007D87M87E007D87E007D87M87M8O7M87M87A8F7B8778H7A8778A7B8A7A8778A7B8A7A87A8F7B87A8F7B8778A7B8A7A8778A7B8A7A8778H7A87A8F7B87M87M87M8O7M87M8770H7A8770H7A87G0A7A87G0A7A87F0A7B87F0A7B87E0A7C87E0A7C87D0A7D87D0A7D87M87M87M8O7M87M87A6F7B8776G7B8776A7H87776A7H8776G7B8776H7A8776A7B6A7A8776A7B6A7A8776H7A87A6F7B87M87M87M8O7M87M8771H7A8771H7A8771A7H8771A7H8771G7B8771H7A87G1A7A87G1A7A8771H7A8771G7B87M87M87M8O7M87M87B4A74A7B87B4A74A7B87A4A774A7B87A4A774A7B8774H7A8774H7A87F4A7B87F4A7B87F4A7B87F4A7B87M87M87M8O7M87M8779G7B8779H7A87G9A7A87G9A7A87C9D7B87C9D7B87G9A7A87G9A7A8779H7A8779G7B87M87M87M8O7M87M87A2F7B8772H7A8772A7B2A7A87G2A7A87E2B7B87C2C7C87A2C7E8772B7G8772H7A8772H7A87M87M87M8O7M87M87Ecc7D87DcA7D87CcB7D87BcC7D87DcA7D87DcA7D87DcA7D87DcA7D87BcE7B87BcE7B87M87M87M8O7M87M87M87M87M87M87M87M87M87M87M87M87M87M87M',
+    blocksbw: 'fL00f0f0f0f0f0f0f0Aff0f0f0f0f0f0Bf0f0f0f0f0f0f0Aff0f0f0f0f0f0Bf0f0f0f0f0f0f0Aff0f0f0f0f0f0Bf0f0f0f0f0f0f0Aff0f0f0f0f0f0Bf0f0f0f0f0f0f0Aff0f0f0f0f0f0Bf0f0f0f0f0f0f0Aff0f0f0f0f0f0Bf0X0SfL00f0f0f0f0f0f0f0Aff0f0f0Af0f0Bf0f0Cf0f0f0Aff0Ef0f0Bf0ff0Bf0f0f0Aff0f0f0Af0f0Bf0f0f0f0f0f0f0Aff0f0f0Af0f0Bf0f0f0Cf0f0Aff0Gf0Bf0f0Gf0Aff0f0f0f0f0f0Bf0X0SfL00f0f0f0f0f0f0f0Aff0f0Cf0f0Bf0f0Af0Af0f0Aff0f0Af0Af0Bf0f0f0f0Af0f0Aff0f0f0Af0f0Bf0f0f0Af0f0f0Aff0f0f0Af0f0Bf0f0f0f0f0f0f0Aff0f0f0Af0f0Bf0f0f0Af0f0f0Aff0f0f0f0f0f0Bf0X0X00f0Mf0If0fC0f0FfE0Fff00fC0Eff00fC0CfK0CfG0EfG0FfE0Ff0fC0f0If0Mf0X0X0BfM0fE0fE0ff0fB0fB0ff0ff00ff0f0ff00ff0fA00ff0ff00fA0fB0Af0AfB0fA0f0Cf0fA0f00f0f0Af0f00f0fA0f0Cf0fA0fB0Af0AfB0fB00f0f00fB0fA00f0f0f00fA0ff00fA0fA00ff0ff0fB0fB0ff0fM0OfM0fE0fE0fE0fE0fA0f0Cf0fA0fB0EfB0fA00ff0CfA0fA00ff0CfA0f0Kf0fA0GfA0fA0GfA0fB0EfB0fA0f0Cf0fA0fE0fE0fE0fE0fM0OfM0fM0fM0fD0BfC0fC00ff00fB0fC00ff00fB0fG00fB0fF00fC0fE00fD0fE00fD0fM0fE00fD0fE00fD0fM0fM0OfM0fM0fA0FfB0ff0HfA0ff0AfB0AfA0ff0AfB0AfA0fA0FfB0fA0FfB0ff0AfB0AfA0ff0AfB0AfA0ff0HfA0fA0FfB0fM0fM0fM0OfM0fM0ff0HfA0ff0HfA0fG0AfA0fG0AfA0fF0AfB0fF0AfB0fE0AfC0fE0AfC0fD0AfD0fD0AfD0fM0fM0fM0OfM0fM0fA0FfB0ff0GfB0ff0AfH0ff0AfH0ff0GfB0ff0HfA0ff0AfB0AfA0ff0AfB0AfA0ff0HfA0fA0FfB0fM0fM0fM0OfM0fM0ff0HfA0ff0HfA0ff0AfH0ff0AfH0ff0GfB0ff0HfA0fG0AfA0fG0AfA0ff0HfA0ff0GfB0fM0fM0fM0OfM0fM0fB0Af0AfB0fB0Af0AfB0fA0Aff0AfB0fA0Aff0AfB0ff0HfA0ff0HfA0fF0AfB0fF0AfB0fF0AfB0fF0AfB0fM0fM0fM0OfM0fM0ff0GfB0ff0HfA0fG0AfA0fG0AfA0fC0DfB0fC0DfB0fG0AfA0fG0AfA0ff0HfA0ff0GfB0fM0fM0fM0OfM0fM0fA0FfB0ff0HfA0ff0AfB0AfA0fG0AfA0fE0BfB0fC0CfC0fA0CfE0ff0BfG0ff0HfA0ff0HfA0fM0fM0fM0OfM0fM0fE00fD0fD0AfD0fC0BfD0fB0CfD0fD0AfD0fD0AfD0fD0AfD0fD0AfD0fB0EfB0fB0EfB0fM0fM0fM0OfM0fM0fM0fM0fM0fM0fM0fM0fM0fM0fM0fM0fM0fM0fM0O',
+    button: '8W7U87U87U87U87H0C7F87F00bC007D87E0bG07C87D0bI07B87C0bK07A87C0bA00bA00bA07A87B0bB00bA00bB07787B0bM07787B0bM07787B0bM07787B0bA0bE0bA07787C0bA0bC0bA07A87C0bB0CbB07A87D0bI07B87E0bG07C87F00bC007D87H0C7F87U87UfU7fT78ff7R88ff7R88ff7F0C7E88ff7D00bC007C88ff7C0bG07B88ff7B0bI07A88ff7A0bK07788ff7A0bb0Gbb07788ff770bb0Cb0Cbb0788ff770b0b0Bb0Bb0b0788ff7700bb300bA003bb00788ff770bM0788ff770bM0788ff7A0bA0bC0bA07788ff7A0bB0CbB07788ff7B0bI07A88ff7C0bG07B88ff7D00bC007C88ff7F0C7E88ff7R88f78T78UfU7fT78ff7R88ff7R88ff7F0C7E88ff7D00bC007C88ff7C0bG07B88ff7B0bI07A88ff7A0bb0b0bA0b0bb07788ff7A0bA0bC0bA07788ff770bA0b0bA0b0bA0788ff770bM0788ff770bM0788ff770bM0788ff770bC0CbC0788ff7A0bA0bC0bA07788ff7A0bb0bE0bb07788ff7B0bI07A88ff7C0bG07B88ff7D00bC007C88ff7F0C7E88ff7R88f78T78UfU7fT78ff7R88ff7R88ff7F0C7E88ff7D00bC007C88ff7C0bG07B88ff7B0bI07A88ff7A0bb303bA303bb07788ff7A0bb0AbA0Abb07788ff770bA303bA303bA0788ff770bM0788ff770bM0788ff770bD0AbD0788ff770bC30b03bC0788ff7A0bB0bA0bB07788ff7A0bB30b03bB07788ff7B0bB0AbB07A88ff7C0bG07B88ff7D00bC007C88ff7F0C7E88ff7R88f78T78UfU7fT78ff7R88ff7R88ff7F0C7E88ff7D00bC007C88ff7C0bG07B88ff7B0bI07A88ff7A0bK07788ff7A0bA00bA00bA07788ff770bB00bA00bB0788ff770bM07788ff770bM0788ff770bM0788ff770bA0bE0bA0788ff7A0bA0bC0bA07788ff7A0bB0CbB07788ff7B0bI07A88ff7C0bG07B88ff7D00bC007C88ff7F0C7E88ff7R88f78T78U',
+    buttonbw: '0Xf0f0f0f0f0f0f0f0f0f0f00f0f0f0f0f0f0f0f0f0f0f0f00f0f0f0f0f0f0f0f0f0f0f00f0f0f0f0f0f0f0f0f0f0f0f00f0f0f0f0f0Cf0f0f0f00f0f0f0f0AfC0Af0f0f00f0f0f00fG00f0f00f0f0f00fI00f0f00f0f00fK00f00f0f0f0fA00fA00fA0f0f00f0f0fB00fA00fB0f00f0f00fM00f00f0f0fM0f00f0f00fM00f00f0f0fA0fE0fA0f00f0f0f0fA0fC0fA0f0f00f0f00fB0CfB00f00f0f0f00fI00f0f00f0f0f00fG00f0f00f0f0f0f0AfC0Af0f0f00f0f0f0f0f0Cf0f0f0f00f0f0f0f0f0f0f0f0f0f0f0f00f0f0f0f0f0f0f0f0f0f0f0XfT00f0f0f0f0f0f0f0f0f0f0f0Aff0f0f0f0f0f0f0f0f0f0Bf0f0f0f0f0Cf0f0f0f0Aff0f0f0AfC0Af0f0Bf0f0f00fG00f0f0Aff0f00fI00f0Bf0f00fK00f0Aff0f0ff0Gff0f0Bf0f0ff0Cf0Cff0f0Aff00f0f0Bf0Bf0f0Cf0f00ff0AfA0Aff00f0Aff00fM0Cf0f0fM0f0Aff0f0fA0fC0fA0f0Bf0f00fB0CfB00f0Aff0f00fI00f0Bf0f0f00fG00f0f0Aff0f0f0AfC0Af0f0Bf0f0f0f0f0Cf0f0f0f0Aff0f0f0f0f0f0f0f0f0f0Bf0X0X0QfT00f0f0f0f0f0f0f0f0f0f0f0Aff0f0f0f0f0f0f0f0f0f0Bf0f0f0f0f0Cf0f0f0f0Aff0f0f0AfC0Af0f0Bf0f0f00fG00f0f0Aff0f00fI00f0Bf0f00ff0f0fA0f0ff00f0Aff0f0fA0fC0fA0f0Bf0f0fA0f0fA0f0fA0f0Aff00fM0Cf0f0fM0f0Aff00fM0Cf0f0fC0CfC0f0Aff0f0fA0fC0fA0f0Bf0f00ff0fE0ff00f0Aff0f00fI00f0Bf0f0f00fG00f0f0Aff0f0f0AfC0Af0f0Bf0f0f0f0f0Cf0f0f0f0Aff0f0f0f0f0f0f0f0f0f0Bf0X0X0QfT00f0f0f0f0f0f0f0f0f0f0f0Aff0f0f0f0f0f0f0f0f0f0Bf0f0f0f0f0Cf0f0f0f0Aff0f0f0AfC0Af0f0Bf0f0f00fG00f0f0Aff0f00fI00f0Bf0f00ff0AfA0Aff00f0Aff0f0ff0AfA0Aff0f0Bf0f0fA0AfA0AfA0f0Aff00fM0Cf0f0fM0f0Aff00fD0AfD0Cf0f0fC00f00fC0f0Aff0f0fB0fA0fB0f0Bf0f00fB00f00fB00f0Aff0f00fB0AfB00f0Bf0f0f00fG00f0f0Aff0f0f0AfC0Af0f0Bf0f0f0f0f0Cf0f0f0f0Aff0f0f0f0f0f0f0f0f0f0Bf0X0X0Of0fT00f0f0f0f0f0f0f0f0f0f0f0Aff0f0f0f0f0f0f0f0f0f0Bf0f0f0f0f0Cf0f0f0f0Aff0f0f0AfC0Af0f0Bf0f0f00fG00f0f0Aff0f00fI00f0Bf0f00fK00f0Aff0f0fA00fA00fA0f0Bf0f0fB00fA00fB0f0Aff00fM0Cf0f0fM0f0Aff00fM0Cf0f0fA0fE0fA0f0Aff0f0fA0fC0fA0f0Bf0f00fB0CfB00f0Aff0f00fI00f0Bf0f0f00fG00f0f0Aff0f0f0AfC0Af0f0Bf0f0f0f0f0Cf0f0f0f0Aff0f0f0f0f0f0f0f0f0f0Bf0Tf0U',
+    led: '0N10101010B100101010010A1001010010A1010C1010A10E10A1010C1010A10E10A1010C1010A10E10A109E010A9G0A109E010A10E10A1010C1010A10E10A1010C1010A10E10A1010C1010A1001010010A100101010010B10101010X0D10101010B100101010010A1001010010A1010C1010A10E10A1010C1010A10E10A1010C1010A10E10A100101010010B10101010B100101010010A10E10A1010C1010A10E10A1010C1010A10E10A1010C1010A1001010010A100101010010B10101010X0C9G0A909E09009909C099009A0C9A009A0C9A009A0C9A009A0C9A009A0C9A00990E9900909E090A9G0A109E090A10E99001010C9A0A10D9A001010C9A0A10D9A001010C9A0A109C09900109E090A9G0X0B9G0A909E09009909C099009A0C9A009A0C9A009A0C9A009A0C9A009A0C9A00990E9900909E090A9G0A909E0900990E99009A0C9A009A0C9A009A0C9A009A0C9A009A0C9A009909C09900909E090A9G0X0B9G0A109E090A109C099001010C9A0A10D9A001010C9A0A10D9A001010C9A0A10E9900100101010090B10101010B100101010090A10E99001010C9A0A10D9A001010C9A0A10D9A001010C9A0A100101009900100101010090B10101010X0C9G0A909E01009909C010A9A0C101009A0D10A9A0C101009A0D10A9A0C10100990E10A909E010A9G0A909E0900990E99009A0C9A009A0C9A009A0C9A009A0C9A009A0C9A009909C09900909E090A9G0X0B9G0A909E01009909C010A9A0C101009A0D10A9A0C101009A0D10A9A0C10100990E10A909E010A9G0A109E090A10E99001010C9A0A10D9A001010C9A0A10D9A001010C9A0A109C09900109E090A9G0X0C10101010B900101010090099001010099009A0C9A009A0C9A009A0C9A009A0C9A009A0C9A00990E9900909E090A9G0A109E090A10E99001010C9A0A10D9A001010C9A0A10D9A001010C9A0A100101009900100101010090B10101010X0C9G0A109E090A109C099001010C9A0A10D9A001010C9A0A10D9A001010C9A0A10E9900109E090A9G0A109E090A10E99001010C9A0A10D9A001010C9A0A10D9A001010C9A0A109C09900109E090A9G0X0B9G0A109E090A109C099001010C9A0A10D9A001010C9A0A10D9A001010C9A0A10E9900109E090A9G0A909E0100990E10A9A0C101009A0D10A9A0C101009A0D10A9A0C101009909C010A909E010A9G0X0C10101010B100101010090A1001010099001010C9A0A10D9A001010C9A0A10D9A001010C9A0A10E9900100101010090B10101010B100101010090A10E99001010C9A0A10D9A001010C9A0A10D9A001010C9A0A100101009900100101010090B10101010X0C9G0A909E09009909C099009A0C9A009A0C9A009A0C9A009A0C9A009A0C9A00990E9900900101010090B10101010B9001010100900990E99009A0C9A009A0C9A009A0C9A009A0C9A009A0C9A009909C09900909E090A9G0M',
+    ledbw: '0X0X0X0X0X0AfE0CfG0CfE0X0X0X0X0X0X0X0X0X0X0X0X0X0X0X0X0CfG0Af0fE0f00ff0fC0ff00fA0CfA00fA0CfA00fA0CfA00fA0CfA00fA0CfA00ff0Eff00f0fE0f0AfG0CfE0f0Iff0HfA0HfA0HfA0HfA0HfA0CfC0ff0BfE0f0AfG0X0BfG0Af0fE0f00ff0fC0ff00fA0CfA00fA0CfA00fA0CfA00fA0CfA00fA0CfA00ff0Eff00f0fE0f0AfG0Af0fE0f00ff0Eff00fA0CfA00fA0CfA00fA0CfA00fA0CfA00fA0CfA00ff0fC0ff00f0fE0f0AfG0X0BfG0CfE0f0CfC0ff0HfA0HfA0HfA0HfA0HfA0Iff0Jf0Wf0Iff0HfA0HfA0HfA0HfA0HfA0Iff0Jf0X0NfG0Af0fE0Bff0fC0CfA0HfA0HfA0HfA0HfA0Hff0If0fE0CfG0Af0fE0f00ff0Eff00fA0CfA00fA0CfA00fA0CfA00fA0CfA00fA0CfA00ff0fC0ff00f0fE0f0AfG0X0BfG0Af0fE0Bff0fC0CfA0HfA0HfA0HfA0HfA0Hff0If0fE0CfG0CfE0f0Iff0HfA0HfA0HfA0HfA0HfA0CfC0ff0BfE0f0AfG0X0Nf0Gf00ff0Eff00fA0CfA00fA0CfA00fA0CfA00fA0CfA00fA0CfA00ff0Eff00f0fE0f0AfG0CfE0f0Iff0HfA0HfA0HfA0HfA0HfA0Iff0Jf0X0NfG0CfE0f0CfC0ff0HfA0HfA0HfA0HfA0HfA0Iff0BfE0f0AfG0CfE0f0Iff0HfA0HfA0HfA0HfA0HfA0CfC0ff0BfE0f0AfG0X0BfG0CfE0f0CfC0ff0HfA0HfA0HfA0HfA0HfA0Iff0BfE0f0AfG0Af0fE0Bff0IfA0HfA0HfA0HfA0HfA0Hff0fC0Cf0fE0CfG0X0Xf0Iff0HfA0HfA0HfA0HfA0HfA0Iff0Jf0Wf0Iff0HfA0HfA0HfA0HfA0HfA0Iff0Jf0X0NfG0Af0fE0f00ff0fC0ff00fA0CfA00fA0CfA00fA0CfA00fA0CfA00fA0CfA00ff0Eff00f0Gf0Mf0Gf00ff0Eff00fA0CfA00fA0CfA00fA0CfA00fA0CfA00fA0CfA00ff0fC0ff00f0fE0f0AfG0M'
   };
 
   var settings = {
@@ -389,309 +242,48 @@
       faces: {}
     };
 
-    var faceBg = isColor ? '#c0c0c0' : '#ffffff';
-    var shadowCol = isColor ? '#808080' : '#000000';
-    var lightCol = '#ffffff';
+    var blocksSheet = G.spriteFromRle(16, 256, isColor ? WINMINE_BMPS.blocks : WINMINE_BMPS.blocksbw);
+    var buttonSheet = G.spriteFromRle(24, 120, isColor ? WINMINE_BMPS.button : WINMINE_BMPS.buttonbw);
+    var ledSheet = G.spriteFromRle(13, 276, isColor ? WINMINE_BMPS.led : WINMINE_BMPS.ledbw);
 
-    function makeDepressedCellBase(bgOverride) {
-      var c = G.makeCanvas(16, 16);
-      var cx = c.getContext('2d');
-      cx.fillStyle = shadowCol;
-      cx.fillRect(0, 0, 16, 1);
-      cx.fillRect(0, 0, 1, 16);
-      if (!isColor && !bgOverride) {
-        cx.fillStyle = '#ffffff';
-        cx.fillRect(1, 1, 15, 15);
-      } else {
-        cx.fillStyle = bgOverride || faceBg;
-        cx.fillRect(1, 1, 15, 15);
-      }
+    function sliceSprite(sheet, w, h, idx) {
+      var c = G.makeCanvas(w, h);
+      c.getContext('2d').drawImage(sheet, 0, idx * h, w, h, 0, 0, w, h);
       return c;
     }
 
-    function makeRaisedCellBase() {
-      var c = G.makeCanvas(16, 16);
-      var cx = c.getContext('2d');
-      if (isColor) {
-        cx.fillStyle = '#c0c0c0';
-        cx.fillRect(0, 0, 16, 16);
-      } else {
-        cx.fillStyle = '#ffffff';
-        cx.fillRect(0, 0, 16, 16);
-        cx.fillStyle = '#000000';
-        for (var y = 2; y < 14; y++) {
-          for (var x = 2; x < 14; x++) {
-            if (((x + y) & 1) === 0) cx.fillRect(x, y, 1, 1);
-          }
-        }
-      }
-      G.drawBevel(cx, 0, 0, 16, 16, 2, true, lightCol, shadowCol);
-      return c;
-    }
-
-    function drawMineGlyph(cx) {
-      cx.fillStyle = '#000000';
-      // Orthogonal spikes
-      cx.fillRect(7, 2, 2, 12);
-      cx.fillRect(2, 7, 12, 2);
-      // Main round body
-      cx.fillRect(5, 4, 6, 8);
-      cx.fillRect(4, 5, 8, 6);
-      // Diagonal spikes
-      cx.fillRect(4, 3, 1, 1);
-      cx.fillRect(11, 3, 1, 1);
-      cx.fillRect(4, 12, 1, 1);
-      cx.fillRect(11, 12, 1, 1);
-      cx.fillRect(3, 4, 1, 1);
-      cx.fillRect(12, 4, 1, 1);
-      cx.fillRect(3, 11, 1, 1);
-      cx.fillRect(12, 11, 1, 1);
-      // Specular 2x2 white gleam
-      cx.fillStyle = '#ffffff';
-      cx.fillRect(6, 6, 2, 2);
-    }
-
-    // Covered, Empty-0, Flag, Question raised & depressed
-    set.cells.covered = makeRaisedCellBase();
-    set.cells.empty = makeDepressedCellBase(null);
-
-    // Flag
-    var cFlag = makeRaisedCellBase();
-    var fx = cFlag.getContext('2d');
-    if (!isColor) {
-      fx.fillStyle = '#ffffff';
-      fx.fillRect(3, 3, 10, 10);
-    }
-    fx.fillStyle = isColor ? '#ff0000' : '#000000';
-    fx.fillRect(8, 3, 1, 5);
-    fx.fillRect(6, 4, 2, 3);
-    fx.fillRect(4, 5, 2, 1);
-    fx.fillStyle = '#000000';
-    fx.fillRect(8, 8, 1, 2);
-    fx.fillRect(6, 10, 5, 1);
-    fx.fillRect(4, 11, 9, 2);
-    set.cells.flag = cFlag;
-
-    // Question mark (raised & depressed)
-    function drawQuestionGlyph(qctx, ox, oy) {
-      qctx.fillStyle = '#000000';
-      qctx.fillRect(6 + ox, 3 + oy, 4, 1);
-      qctx.fillRect(5 + ox, 4 + oy, 2, 2);
-      qctx.fillRect(9 + ox, 4 + oy, 2, 2);
-      qctx.fillRect(8 + ox, 6 + oy, 2, 1);
-      qctx.fillRect(7 + ox, 7 + oy, 2, 2);
-      qctx.fillRect(7 + ox, 11 + oy, 2, 2);
-    }
-    var cQ = makeRaisedCellBase();
-    if (!isColor) {
-      cQ.getContext('2d').fillStyle = '#ffffff';
-      cQ.getContext('2d').fillRect(4, 3, 8, 10);
-    }
-    drawQuestionGlyph(cQ.getContext('2d'), 0, 0);
-    set.cells.question = cQ;
-
-    var cQD = makeDepressedCellBase(null);
-    drawQuestionGlyph(cQD.getContext('2d'), 1, 1);
-    set.cells.questionDown = cQD;
-
-    // Mines (normal, exploded, wrongFlag)
-    var cMine = makeDepressedCellBase(null);
-    drawMineGlyph(cMine.getContext('2d'));
-    set.cells.mine = cMine;
-
-    var cBoom = makeDepressedCellBase(isColor ? '#ff0000' : '#000000');
-    if (!isColor) {
-      var bcx = cBoom.getContext('2d');
-      bcx.fillStyle = '#ffffff';
-      bcx.fillRect(2, 2, 13, 13);
-    }
-    drawMineGlyph(cBoom.getContext('2d'));
-    set.cells.exploded = cBoom;
-
-    var cWrong = makeDepressedCellBase(null);
-    var wcx = cWrong.getContext('2d');
-    drawMineGlyph(wcx);
-    wcx.fillStyle = isColor ? '#ff0000' : '#000000';
-    for (var k = 2; k <= 13; k++) {
-      wcx.fillRect(k, k, 2, 1);
-      wcx.fillRect(15 - k, k, 2, 1);
-    }
-    set.cells.wrongFlag = cWrong;
-
-    // Numbers 1..8
-    for (var n = 1; n <= 8; n++) {
-      var cn = makeDepressedCellBase(null);
-      var nctx = cn.getContext('2d');
-      nctx.fillStyle = isColor ? NUM_COLORS[n] : '#000000';
-      var bmp = DIGIT_BITMAPS[n];
-      for (var ry = 0; ry < bmp.length; ry++) {
-        var rStr = bmp[ry];
-        for (var rx = 0; rx < rStr.length; rx++) {
-          if (rStr.charAt(rx) === '#') {
-            nctx.fillRect(3 + rx, 3 + ry, 1, 1);
-          }
-        }
-      }
-      set.cells['n' + n] = cn;
-    }
-
-    // 13x23 7-Segment LED Digits with authentic WINMINE.EXE dark-red dithered unlit bars
-    function buildLedDigit(ch) {
-      var segs = LED_SEGMENTS[ch] || LED_SEGMENTS[' '];
-      var c = G.makeCanvas(13, 23);
-      var lx = c.getContext('2d');
-      lx.fillStyle = '#000000';
-      lx.fillRect(0, 0, 13, 23);
-
-      var litCol = isColor ? '#ff0000' : '#ffffff';
-      var dimCol = isColor ? '#800000' : '#000000';
-
-      function paintPix(px, py, lit) {
-        if (lit) {
-          lx.fillStyle = litCol;
-          lx.fillRect(px, py, 1, 1);
-        } else if (isColor && ((px + py) & 1) === 0) {
-          lx.fillStyle = dimCol;
-          lx.fillRect(px, py, 1, 1);
-        }
-      }
-
-      // Segment a (top horizontal)
-      var x, y;
-      for (x = 2; x <= 10; x++) paintPix(x, 1, segs[0]);
-      for (x = 3; x <= 9; x++) paintPix(x, 2, segs[0]);
-      for (x = 4; x <= 8; x++) paintPix(x, 3, segs[0]);
-
-      // Segment f (top-left vertical)
-      for (y = 2; y <= 10; y++) paintPix(1, y, segs[5]);
-      for (y = 3; y <= 9; y++) paintPix(2, y, segs[5]);
-      for (y = 4; y <= 8; y++) paintPix(3, y, segs[5]);
-
-      // Segment b (top-right vertical)
-      for (y = 2; y <= 10; y++) paintPix(11, y, segs[1]);
-      for (y = 3; y <= 9; y++) paintPix(10, y, segs[1]);
-      for (y = 4; y <= 8; y++) paintPix(9, y, segs[1]);
-
-      // Segment g (middle horizontal diamond)
-      for (x = 3; x <= 9; x++) paintPix(x, 10, segs[6]);
-      for (x = 2; x <= 10; x++) paintPix(x, 11, segs[6]);
-      for (x = 3; x <= 9; x++) paintPix(x, 12, segs[6]);
-
-      // Segment e (bottom-left vertical)
-      for (y = 12; y <= 20; y++) paintPix(1, y, segs[4]);
-      for (y = 13; y <= 19; y++) paintPix(2, y, segs[4]);
-      for (y = 14; y <= 18; y++) paintPix(3, y, segs[4]);
-
-      // Segment c (bottom-right vertical)
-      for (y = 12; y <= 20; y++) paintPix(11, y, segs[2]);
-      for (y = 13; y <= 19; y++) paintPix(10, y, segs[2]);
-      for (y = 14; y <= 18; y++) paintPix(9, y, segs[2]);
-
-      // Segment d (bottom horizontal)
-      for (x = 4; x <= 8; x++) paintPix(x, 19, segs[3]);
-      for (x = 3; x <= 9; x++) paintPix(x, 20, segs[3]);
-      for (x = 2; x <= 10; x++) paintPix(x, 21, segs[3]);
-
-      return c;
-    }
-
-    var ledKeys = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', ' '];
-    for (var lk = 0; lk < ledKeys.length; lk++) {
-      set.leds[ledKeys[lk]] = buildLedDigit(ledKeys[lk]);
-    }
-
-    // 26x26 Smiley Face Buttons (1px black outer border + 24x24 3D button + 17x17 face)
-    function buildFaceSprite(kind, pressed) {
+    function sliceFace(idx) {
       var c = G.makeCanvas(26, 26);
       var fctx = c.getContext('2d');
-      fctx.fillStyle = '#000000';
+      fctx.fillStyle = isColor ? '#808080' : '#000000';
       fctx.fillRect(0, 0, 26, 26);
-      fctx.fillStyle = faceBg;
-      fctx.fillRect(1, 1, 24, 24);
-
-      if (pressed) {
-        fctx.fillStyle = shadowCol;
-        fctx.fillRect(1, 1, 24, 2);
-        fctx.fillRect(1, 1, 2, 24);
-      } else {
-        G.drawBevel(fctx, 1, 1, 24, 24, 2, true, lightCol, shadowCol);
-      }
-
-      var ox = (pressed ? 5 : 4);
-      var oy = (pressed ? 5 : 4);
-      var yellowFill = isColor ? '#ffff00' : '#ffffff';
-
-      for (var y = 0; y < 17; y++) {
-        var row = FACE_BASE[y];
-        for (var x = 0; x < 17; x++) {
-          var ch = row.charAt(x);
-          if (ch === '#') {
-            fctx.fillStyle = '#000000';
-            fctx.fillRect(ox + x, oy + y, 1, 1);
-          } else if (ch === 'Y') {
-            fctx.fillStyle = yellowFill;
-            fctx.fillRect(ox + x, oy + y, 1, 1);
-          }
-        }
-      }
-
-      fctx.fillStyle = '#000000';
-      if (kind === 'smile') {
-        // 2x2 eyes + classic smile
-        fctx.fillRect(ox + 5, oy + 5, 2, 2);
-        fctx.fillRect(ox + 10, oy + 5, 2, 2);
-        fctx.fillRect(ox + 4, oy + 10, 1, 1);
-        fctx.fillRect(ox + 12, oy + 10, 1, 1);
-        fctx.fillRect(ox + 5, oy + 11, 1, 1);
-        fctx.fillRect(ox + 11, oy + 11, 1, 1);
-        fctx.fillRect(ox + 6, oy + 12, 5, 1);
-      } else if (kind === 'oooh') {
-        // Wide eyes + surprised O mouth
-        fctx.fillRect(ox + 5, oy + 5, 2, 2);
-        fctx.fillRect(ox + 10, oy + 5, 2, 2);
-        fctx.fillRect(ox + 7, oy + 9, 3, 1);
-        fctx.fillRect(ox + 6, oy + 10, 1, 3);
-        fctx.fillRect(ox + 10, oy + 10, 1, 3);
-        fctx.fillRect(ox + 7, oy + 13, 3, 1);
-      } else if (kind === 'cool') {
-        // Wrap-around sunglasses + smile
-        fctx.fillRect(ox + 1, oy + 6, 15, 1);
-        fctx.fillRect(ox + 3, oy + 5, 5, 3);
-        fctx.fillRect(ox + 9, oy + 5, 5, 3);
-        fctx.fillRect(ox + 4, oy + 8, 3, 1);
-        fctx.fillRect(ox + 10, oy + 8, 3, 1);
-        fctx.fillRect(ox + 5, oy + 11, 1, 1);
-        fctx.fillRect(ox + 11, oy + 11, 1, 1);
-        fctx.fillRect(ox + 6, oy + 12, 5, 1);
-      } else if (kind === 'dead') {
-        // X_X eyes + sad frown
-        fctx.fillRect(ox + 4, oy + 4, 1, 1);
-        fctx.fillRect(ox + 6, oy + 4, 1, 1);
-        fctx.fillRect(ox + 5, oy + 5, 1, 1);
-        fctx.fillRect(ox + 4, oy + 6, 1, 1);
-        fctx.fillRect(ox + 6, oy + 6, 1, 1);
-
-        fctx.fillRect(ox + 10, oy + 4, 1, 1);
-        fctx.fillRect(ox + 12, oy + 4, 1, 1);
-        fctx.fillRect(ox + 11, oy + 5, 1, 1);
-        fctx.fillRect(ox + 10, oy + 6, 1, 1);
-        fctx.fillRect(ox + 12, oy + 6, 1, 1);
-
-        fctx.fillRect(ox + 6, oy + 11, 5, 1);
-        fctx.fillRect(ox + 5, oy + 12, 1, 1);
-        fctx.fillRect(ox + 11, oy + 12, 1, 1);
-        fctx.fillRect(ox + 4, oy + 13, 1, 1);
-        fctx.fillRect(ox + 12, oy + 13, 1, 1);
-      }
-
+      fctx.drawImage(buttonSheet, 0, idx * 24, 24, 24, 1, 1, 24, 24);
       return c;
     }
 
-    set.faces.smile = buildFaceSprite('smile', false);
-    set.faces.smilePressed = buildFaceSprite('smile', true);
-    set.faces.oooh = buildFaceSprite('oooh', false);
-    set.faces.cool = buildFaceSprite('cool', false);
-    set.faces.dead = buildFaceSprite('dead', false);
+    set.cells.covered = sliceSprite(blocksSheet, 16, 16, 0);
+    set.cells.flag = sliceSprite(blocksSheet, 16, 16, 1);
+    set.cells.question = sliceSprite(blocksSheet, 16, 16, 2);
+    set.cells.exploded = sliceSprite(blocksSheet, 16, 16, 3);
+    set.cells.wrongFlag = sliceSprite(blocksSheet, 16, 16, 4);
+    set.cells.mine = sliceSprite(blocksSheet, 16, 16, 5);
+    set.cells.questionDown = sliceSprite(blocksSheet, 16, 16, 6);
+    set.cells.empty = sliceSprite(blocksSheet, 16, 16, 15);
+    for (var n = 1; n <= 8; n++) {
+      set.cells['n' + n] = sliceSprite(blocksSheet, 16, 16, 15 - n);
+    }
+
+    set.leds['-'] = sliceSprite(ledSheet, 13, 23, 0);
+    set.leds[' '] = sliceSprite(ledSheet, 13, 23, 1);
+    for (var d = 0; d <= 9; d++) {
+      set.leds[String(d)] = sliceSprite(ledSheet, 13, 23, 11 - d);
+    }
+
+    set.faces.smilePressed = sliceFace(0);
+    set.faces.cool = sliceFace(1);
+    set.faces.dead = sliceFace(2);
+    set.faces.oooh = sliceFace(3);
+    set.faces.smile = sliceFace(4);
 
     return set;
   }

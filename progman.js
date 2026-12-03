@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'win311_progman_state_v1';
+  var STORAGE_KEY = 'win311_progman_state_v2';
   var MIN_GROUP_W = 168;
   var MIN_GROUP_H = 104;
 
@@ -50,20 +50,20 @@
       rows: [
         'Select a topic below to view instructions:',
         '',
-        { label: 'Starting Solitaire or Minesweeper', link: 'starting' },
+        { label: 'Starting Solitaire, Minesweeper, Notepad & Calc', link: 'starting' },
         { label: 'Minimizing, Maximizing & Tiling Groups', link: 'groups' },
-        { label: 'Running Commands (SOL.EXE, WINMINE.EXE)', link: 'organizing' },
+        { label: 'Running Commands (SOL.EXE, WINMINE.EXE, CALC.EXE)', link: 'organizing' },
         { label: 'Keyboard Shortcuts', link: 'keys' }
       ]
     },
     starting: {
       heading: 'Starting an Application',
       rows: [
-        '1. Open the program group (such as Games) by',
-        '   double-clicking its group icon if minimized.',
+        '1. Open the program group (such as Games or',
+        '   Accessories) by double-clicking its group icon.',
         '2. Double-click the program icon (for example,',
-        '   Solitaire or Minesweeper), or select it and',
-        '   press Enter.',
+        '   Solitaire, Minesweeper, Notepad, or Calculator),',
+        '   or select it and press Enter.',
         '3. Check Minimize on Use on the Options menu if',
         '   you want Program Manager to shrink to a',
         '   desktop icon whenever you start a program.',
@@ -94,7 +94,7 @@
         '- File -> Properties (Alt+Enter) edits an',
         '  item title, command line, or icon.',
         '- File -> Run runs SOL.EXE, WINMINE.EXE,',
-        '  TASKMAN.EXE, or WINHELP.EXE.',
+        '  NOTEPAD.EXE, CALC.EXE, TASKMAN.EXE, or WINHELP.EXE.',
         '',
         { label: 'Back to Help Index', link: 'contents' }
       ]
@@ -146,34 +146,49 @@
         file: 'MAIN.GRP',
         x: 12,
         y: 10,
-        w: 310,
-        h: 156,
+        w: 344,
+        h: 168,
         minimized: true,
         maximized: false,
         iconX: 10,
         iconY: -1,
         selectedIdx: 0,
         items: [
-          { title: 'Task List', cmd: 'TASKMAN.EXE', iconKey: 'taskman', runMin: false },
-          { title: 'Windows Help', cmd: 'WINHELP.EXE', iconKey: 'winhelp', runMin: false }
+          { title: 'File Manager', cmd: 'WINFILE.EXE', iconKey: 'winfile', runMin: false },
+          { title: 'Control Panel', cmd: 'CONTROL.EXE', iconKey: 'control', runMin: false },
+          { title: 'Print Manager', cmd: 'PRINTMAN.EXE', iconKey: 'printman', runMin: false },
+          { title: 'ClipBook Viewer', cmd: 'CLIPBRD.EXE', iconKey: 'clipbrd', runMin: false },
+          { title: 'Windows Setup', cmd: 'WINSETUP.EXE', iconKey: 'winsetup', runMin: false },
+          { title: 'Windows Tutorial', cmd: 'WINTUTOR.EXE', iconKey: 'wintutor', runMin: false },
+          { title: 'Read Me', cmd: 'NOTEPAD.EXE README.TXT', iconKey: 'readme', runMin: false }
         ]
       },
       {
         id: 'accessories',
         title: 'Accessories',
         file: 'ACCESSOR.GRP',
-        x: 28,
-        y: 26,
-        w: 310,
-        h: 156,
+        x: 24,
+        y: 18,
+        w: 356,
+        h: 176,
         minimized: true,
         maximized: false,
         iconX: 88,
         iconY: -1,
         selectedIdx: 0,
         items: [
-          { title: 'Solitaire Help', cmd: 'SOL.HLP', iconKey: 'winhelp', runMin: false },
-          { title: 'Minesweeper Help', cmd: 'WINMINE.HLP', iconKey: 'winhelp', runMin: false }
+          { title: 'Notepad', cmd: 'NOTEPAD.EXE', iconKey: 'notepad', runMin: false },
+          { title: 'Calculator', cmd: 'CALC.EXE', iconKey: 'calc', runMin: false },
+          { title: 'Write', cmd: 'WRITE.EXE', iconKey: 'write', runMin: false },
+          { title: 'Paintbrush', cmd: 'PBRUSH.EXE', iconKey: 'pbrush', runMin: false },
+          { title: 'Terminal', cmd: 'TERMINAL.EXE', iconKey: 'terminal', runMin: false },
+          { title: 'Recorder', cmd: 'RECORDER.EXE', iconKey: 'recorder', runMin: false },
+          { title: 'Cardfile', cmd: 'CARDFILE.EXE', iconKey: 'cardfile', runMin: false },
+          { title: 'Clock', cmd: 'CLOCK.EXE', iconKey: 'clock', runMin: false },
+          { title: 'Object Packager', cmd: 'PACKAGER.EXE', iconKey: 'packager', runMin: false },
+          { title: 'Character Map', cmd: 'CHARMAP.EXE', iconKey: 'charmap', runMin: false },
+          { title: 'Media Player', cmd: 'MPLAYER.EXE', iconKey: 'mplayer', runMin: false },
+          { title: 'Sound Recorder', cmd: 'SOUNDREC.EXE', iconKey: 'soundrec', runMin: false }
         ]
       },
       {
@@ -334,37 +349,67 @@
   // =========================================================================
 
   function executeCommandLine(rawCmd, runMin) {
-    var cmd = String(rawCmd || '').replace(/^\s+|\s+$/g, '').toLowerCase();
-    // Strip optional C:\WINDOWS\ path
-    cmd = cmd.replace(/^[a-z]:\\([^\\]+\\)*/i, '');
-    var base = cmd.split(/\s+/)[0];
+    var trimmed = String(rawCmd || '').replace(/^\s+|\s+$/g, '');
+    var parts = trimmed.split(/\s+/);
+    var first = (parts[0] || '').replace(/^[a-z]:\\([^\\]+\\)*/i, '').toLowerCase();
+    var arg = parts.slice(1).join(' ');
 
     var launchedApp = false;
-    if (base === 'sol' || base === 'sol.exe' || base === 'solitaire') {
+    if (first === 'sol' || first === 'sol.exe' || first === 'solitaire') {
       window.USER.launchApp('sol', !!runMin);
       launchedApp = true;
-    } else if (base === 'winmine' || base === 'winmine.exe' || base === 'minesweeper') {
+    } else if (first === 'winmine' || first === 'winmine.exe' || first === 'minesweeper') {
       window.USER.launchApp('winmine', !!runMin);
       launchedApp = true;
-    } else if (base === 'progman' || base === 'progman.exe') {
+    } else if (first === 'notepad' || first === 'notepad.exe') {
+      if (arg && window.NOTEPAD && window.NOTEPAD.openFile && !runMin) {
+        window.NOTEPAD.openFile(arg);
+      } else {
+        window.USER.launchApp('notepad', !!runMin);
+      }
+      launchedApp = true;
+    } else if (first === 'calc' || first === 'calc.exe' || first === 'scicalc' || first === 'scicalc.exe' || first === 'calculator') {
+      window.USER.launchApp('calc', !!runMin);
+      launchedApp = true;
+    } else if (/\.txt$|\.ini$/i.test(first) && window.NOTEPAD && window.NOTEPAD.openFile) {
+      window.NOTEPAD.openFile(first);
+      launchedApp = true;
+    } else if (first === 'progman' || first === 'progman.exe') {
       window.USER.launchApp('progman', !!runMin);
-    } else if (base === 'taskman' || base === 'taskman.exe') {
+    } else if (first === 'taskman' || first === 'taskman.exe') {
       window.USER.openTaskListModal();
-    } else if (base === 'winhelp' || base === 'winhelp.exe' || base === 'progman.hlp') {
+    } else if (first === 'wintutor' || first === 'wintutor.exe') {
+      openProgmanHelp('tutorial');
+    } else if (first === 'clipbrd' || first === 'clipbrd.exe' || first === 'clipbook.exe') {
+      var clipTxt = (window.USER && window.USER.getClipboardText) ? window.USER.getClipboardText() : '';
+      window.USER.openMessageBox({
+        ownerId: 'progman',
+        caption: 'ClipBook Viewer - [Clipboard]',
+        icon: window.GDI.icons.clipbrd,
+        lines: clipTxt
+          ? ['Clipboard Text:', '"' + clipTxt.slice(0, 44) + (clipTxt.length > 44 ? '...' : '') + '"']
+          : ['Clipboard is currently empty.'],
+        buttons: [{ id: 'ok', label: 'OK' }]
+      });
+    } else if (first === 'winhelp' || first === 'winhelp.exe' || first === 'progman.hlp') {
       openProgmanHelp('contents');
-    } else if (base === 'sol.hlp') {
+    } else if (first === 'sol.hlp') {
       if (window.SOL && window.SOL.openHelp) window.SOL.openHelp('contents');
-    } else if (base === 'winmine.hlp') {
+    } else if (first === 'winmine.hlp') {
       if (window.WINMINE && window.WINMINE.openHelp) window.WINMINE.openHelp('contents');
+    } else if (first === 'notepad.hlp') {
+      if (window.NOTEPAD && window.NOTEPAD.openHelp) window.NOTEPAD.openHelp('contents');
+    } else if (first === 'calc.hlp') {
+      if (window.CALC && window.CALC.openHelp) window.CALC.openHelp('contents');
     } else {
       window.USER.openMessageBox({
         ownerId: 'progman',
         caption: 'Program Manager',
         icon: window.GDI.icons.exclamation,
         lines: [
-          'Cannot find file ' + rawCmd.toUpperCase() + ' (or one of its',
+          'Cannot find file ' + trimmed.toUpperCase() + ' (or one of its',
           'components). Check to ensure the path and',
-          'filename are correct (e.g. SOL.EXE, WINMINE.EXE).'
+          'filename are correct (SOL, WINMINE, NOTEPAD, CALC).'
         ],
         buttons: [{ id: 'ok', label: 'OK' }]
       });
@@ -835,7 +880,12 @@
     var U = window.USER;
     var isNew = itemIdx < 0;
     var cur = isNew ? { title: 'Minesweeper', cmd: 'WINMINE.EXE', iconKey: 'winmine', runMin: false } : group.items[itemIdx];
-    var iconOrder = ['sol', 'winmine', 'progman', 'taskman', 'winhelp'];
+    var iconOrder = [
+      'sol', 'winmine', 'notepad', 'calc', 'progman', 'pmitem', 'windows',
+      'winfile', 'control', 'printman', 'clipbrd', 'winsetup', 'wintutor', 'readme',
+      'write', 'pbrush', 'terminal', 'recorder', 'cardfile', 'clock',
+      'packager', 'charmap', 'mplayer', 'soundrec', 'winhelp'
+    ];
 
     U.openModal({
       kind: 'progman_item_props',

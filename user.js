@@ -1,13 +1,13 @@
 /*
  * Windows 3.11 Window Manager, Desktop, Menus, Dialogs & Task Switcher (USER.EXE + TASKMAN.EXE + WINHELP.EXE)
  * Multi-window Z-order, active/inactive captions, minimized desktop icons, WS_THICKFRAME XOR move/resize,
- * Task List, WinHelp hypertext viewer, and crisp integer/Retina viewport.
+ * Task List, WinHelp hypertext viewer, shared Clipboard, and crisp integer/Retina viewport.
  * Pure ES5 (iOS 12 Safari compatible, zero dependencies)
  */
 (function () {
   'use strict';
 
-  var DESKTOP_STORAGE_KEY = 'win311_desktop_state_v1';
+  var DESKTOP_STORAGE_KEY = 'win311_desktop_state_v2';
 
   var canvas = null;
   var displayCtx = null;
@@ -57,8 +57,9 @@
   var twoFingerTapCandidate = false;
   var twoFingerPt = { x: 0, y: 0 };
 
-  // Active Modal Dialog
+  // Active Modal Dialog & shared Windows Clipboard
   var modal = null;
+  var clipboardText = '';
   var caretVisible = true;
   var caretAccMs = 0;
 
@@ -78,6 +79,25 @@
 
   function requestRedraw() {
     needsRedraw = true;
+  }
+
+  function resetCaretBlink() {
+    caretVisible = true;
+    caretAccMs = 0;
+  }
+
+  function getClipboardText() {
+    return clipboardText;
+  }
+
+  function setClipboardText(str) {
+    clipboardText = str == null ? '' : String(str);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        var p = navigator.clipboard.writeText(clipboardText);
+        if (p && typeof p['catch'] === 'function') p['catch'](function () {});
+      }
+    } catch (e) {}
   }
 
   function ptInRect(px, py, r) {
@@ -105,6 +125,7 @@
       h: spec.h || 300,
       minW: spec.minW || 160,
       minH: spec.minH || 120,
+      borderStyle: spec.borderStyle || null,
       resizable: spec.resizable !== false,
       maximizable: spec.maximizable !== false,
       minimizable: spec.minimizable !== false,
@@ -157,7 +178,7 @@
     if (w.maximized && w.maximizable) {
       return { x: 0, y: 0, w: deskW, h: deskH, frame: 0 };
     }
-    var frame = w.resizable ? 4 : 1;
+    var frame = (w.resizable || w.borderStyle === 'dialog') ? 4 : 1;
     return { x: w.x | 0, y: w.y | 0, w: w.w | 0, h: w.h | 0, frame: frame };
   }
 
@@ -1382,6 +1403,7 @@
         active: isWinActive,
         title: getWindowTitle(w),
         maximized: w.maximized,
+        borderStyle: w.borderStyle,
         sysInverted: sysInv,
         mdiSysInverted: mdiSysInv,
         minPressed: minPr,
@@ -2272,7 +2294,7 @@
 
     // Delegate to active application
     if (activeWin.onKeyDown) {
-      activeWin.onKeyDown(activeWin, e);
+      activeWin.onKeyDown(activeWin, e, code, key);
     }
   }
 
@@ -2471,6 +2493,20 @@
       }
     }, false);
 
+    window.addEventListener('paste', function (e) {
+      if (!e.clipboardData || !e.clipboardData.getData) return;
+      var txt = e.clipboardData.getData('text/plain');
+      if (typeof txt === 'string' && txt.length > 0) {
+        clipboardText = txt;
+        if (!modal && !openMenu) {
+          var actW = getActiveWindow();
+          if (actW && (actW.id === 'notepad' || actW.id === 'calc') && actW.onMenuCommand) {
+            e.preventDefault();
+            actW.onMenuCommand(actW, 'paste');
+          }
+        }
+      }
+    }, false);
     window.addEventListener('resize', updateViewportSize, false);
     window.addEventListener('orientationchange', function () {
       setTimeout(updateViewportSize, 80);
@@ -2489,8 +2525,10 @@
     if (dtMs > 250) dtMs = 250;
     lastRafTime = timestamp;
 
-    // Blinking text-caret timer (500ms) for modal dialogs
-    if (modal) {
+    var activeWin = getActiveWindow();
+
+    // Blinking text-caret timer (500ms) for modal dialogs & Notepad editor
+    if (modal || (activeWin && activeWin.id === 'notepad')) {
       caretAccMs += dtMs;
       if (caretAccMs >= 500) {
         caretAccMs %= 500;
@@ -2513,7 +2551,6 @@
       steps1000++;
     }
 
-    var activeWin = getActiveWindow();
     for (var i = 0; i < windows.length; i++) {
       var w = windows[i];
       if (w.onTick) {
@@ -2533,6 +2570,8 @@
     var pm = windowMap.progman;
     var sol = windowMap.sol;
     var mine = windowMap.winmine;
+    var np = windowMap.notepad;
+    var cl = windowMap.calc;
 
     if (pm) {
       pm.w = Math.min(436, deskW - 24);
@@ -2559,8 +2598,30 @@
       mine.minimized = false;
     }
 
-    // Order bottom-to-top: Program Manager -> Solitaire -> Minesweeper (or Solitaire/Minesweeper clearly visible!)
+    // Place minimized Notepad & Calculator icons cleanly at the bottom-left of the desktop
     windows = [];
+    if (np) {
+      np.closed = false;
+      np.minimized = true;
+      np.iconX = -1;
+      np.iconY = -1;
+      windows.push(np);
+      var npPos = findFreeDesktopIconPos(np.id);
+      np.iconX = npPos.x;
+      np.iconY = npPos.y;
+    }
+    if (cl) {
+      cl.closed = false;
+      cl.minimized = true;
+      cl.iconX = -1;
+      cl.iconY = -1;
+      windows.push(cl);
+      var clPos = findFreeDesktopIconPos(cl.id);
+      cl.iconX = clPos.x;
+      cl.iconY = clPos.y;
+    }
+
+    // Order open windows bottom-to-top: Program Manager -> Solitaire -> Minesweeper
     if (pm) windows.push(pm);
     if (sol) windows.push(sol);
     if (mine) windows.push(mine);
@@ -2590,6 +2651,8 @@
       if (window.PROGMAN && window.PROGMAN.init) window.PROGMAN.init();
       if (window.SOL && window.SOL.init) window.SOL.init();
       if (window.WINMINE && window.WINMINE.init) window.WINMINE.init();
+      if (window.NOTEPAD && window.NOTEPAD.init) window.NOTEPAD.init();
+      if (window.CALC && window.CALC.init) window.CALC.init();
 
       var hadDesktopSave = loadDesktopState();
       if (!hadDesktopSave) {
@@ -2640,6 +2703,10 @@
     openExitWindowsModal: openExitWindowsModal,
     openTaskListModal: openTaskListModal,
     openWinHelpModal: openWinHelpModal,
+    getClipboardText: getClipboardText,
+    setClipboardText: setClipboardText,
+    isCaretVisible: function () { return caretVisible; },
+    resetCaretBlink: resetCaretBlink,
     requestRedraw: requestRedraw,
     saveDesktopState: saveDesktopState,
     ptInRect: ptInRect
