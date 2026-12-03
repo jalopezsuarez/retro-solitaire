@@ -743,6 +743,9 @@
 
         this._L = { eRect: eRect, lRect: lRect, okRect: okRect, canRect: canRect };
       },
+      getEditField: function () {
+        return U.editField(this, 'fileName', 24, this._L && this._L.eRect);
+      },
       commit: function () {
         var chosen = this.fileName.replace(/^\s+|\s+$/g, '');
         if (!chosen || chosen.indexOf('*') !== -1) {
@@ -929,6 +932,9 @@
 
         this._L = { qRect: qRect, mcRect: mcRect, upRect: upRect, dnRect: dnRect, fnRect: fnRect, canRect: canRect };
       },
+      getEditField: function () {
+        return U.editField(this, 'query', 40, this._L && this._L.qRect);
+      },
       commit: function () {
         if (!this.query) return;
         findState.query = this.query;
@@ -1025,6 +1031,11 @@
         G.drawPushButton(c, canRect.x, canRect.y, canRect.w, canRect.h, 'Cancel', false, this.pressedBtn === 'cancel', false, false);
 
         this._L = { hRect: hRect, fRect: fRect, lRect: lRect, rRect: rRect, tRect: tRect, bRect: bRect, okRect: okRect, canRect: canRect };
+      },
+      getEditField: function () {
+        var L = this._L;
+        var rects = L ? { header: L.hRect, footer: L.fRect, left: L.lRect, right: L.rRect, top: L.tRect, bottom: L.bRect } : {};
+        return U.editField(this, this.focusField, 24, rects[this.focusField]);
       },
       commit: function () {
         pageSetup.header = this.header;
@@ -1627,6 +1638,25 @@
     return false;
   }
 
+  // On-screen keyboard (touch devices): the editor takes what is typed as a stream of changes at
+  // the caret: `del` characters removed before it, then `ins` inserted (see USER's keyboard bridge)
+  function typeFromKeyboard(del, ins) {
+    if (del > 0 && !hasSelection()) doc.selStart = Math.max(0, doc.selEnd - del);
+    if (hasSelection() || ins) replaceSelection(ins);
+  }
+
+  function getEditField() {
+    var tr = view.textRect;
+    var pos = findLineColForIndex(doc.selEnd);
+    var row = Math.max(0, Math.min(view.visibleRows - 1, pos.row - doc.scrollTop));
+    return {
+      stream: true,
+      rect: tr,
+      caret: { x: tr.x + PAD_X - doc.scrollX + pos.xPx, y: tr.y + PAD_Y + row * LINE_H, h: LINE_H },
+      type: typeFromKeyboard
+    };
+  }
+
   function init() {
     loadFs();
     var restored = loadAppState();
@@ -1669,6 +1699,7 @@
       onPointerUp: onPointerUp,
       getCursor: getCursor,
       onKeyDown: onKeyDown,
+      getEditField: getEditField,
       saveAppState: saveAppState
     });
   }
