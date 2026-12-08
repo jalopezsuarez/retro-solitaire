@@ -371,6 +371,19 @@
     } else if (first === 'calc' || first === 'calc.exe' || first === 'scicalc' || first === 'scicalc.exe' || first === 'calculator') {
       window.USER.launchApp('calc', !!runMin);
       launchedApp = true;
+    } else if (first === 'clock' || first === 'clock.exe') {
+      window.USER.launchApp('clock', !!runMin);
+      launchedApp = true;
+    } else if (first === 'pbrush' || first === 'pbrush.exe' || first === 'paintbrush' || first === 'mspaint' || first === 'mspaint.exe' || first === 'paint') {
+      if (arg && window.PBRUSH && window.PBRUSH.openFile && !runMin) {
+        window.PBRUSH.openFile(arg);
+      } else {
+        window.USER.launchApp('pbrush', !!runMin);
+      }
+      launchedApp = true;
+    } else if (/\.bmp$/i.test(first) && window.PBRUSH && window.PBRUSH.openFile) {
+      window.PBRUSH.openFile(first);
+      launchedApp = true;
     } else if (/\.txt$|\.ini$/i.test(first) && window.NOTEPAD && window.NOTEPAD.openFile) {
       window.NOTEPAD.openFile(first);
       launchedApp = true;
@@ -401,6 +414,10 @@
       if (window.NOTEPAD && window.NOTEPAD.openHelp) window.NOTEPAD.openHelp('contents');
     } else if (first === 'calc.hlp') {
       if (window.CALC && window.CALC.openHelp) window.CALC.openHelp('contents');
+    } else if (first === 'pbrush.hlp') {
+      if (window.PBRUSH && window.PBRUSH.openHelp) window.PBRUSH.openHelp('contents');
+    } else if (first === 'clock.hlp') {
+      if (window.CLOCK && window.CLOCK.openHelp) window.CLOCK.openHelp('contents');
     } else {
       window.USER.openMessageBox({
         ownerId: 'progman',
@@ -409,7 +426,7 @@
         lines: [
           'Cannot find file ' + trimmed.toUpperCase() + ' (or one of its',
           'components). Check to ensure the path and',
-          'filename are correct (SOL, WINMINE, NOTEPAD, CALC).'
+          'filename are correct (SOL, WINMINE, NOTEPAD, CALC, PBRUSH, CLOCK).'
         ],
         buttons: [{ id: 'ok', label: 'OK' }]
       });
@@ -1461,16 +1478,24 @@
   }
 
   function openChildSystemPopup(g, anchorX, anchorY, fromIcon) {
-    var desk = window.USER.getDesktopSize();
+    var U = window.USER;
+    var desk = U.getDesktopSize();
     var items = getMdiSystemMenuItems(g);
-    var pop = window.GDI.computeMenuPopupRect(items, anchorX, anchorY, desk.w, desk.h);
+    var deskAnchor = U.clientToDesktopPt ? U.clientToDesktopPt('progman', { x: anchorX, y: anchorY }) : { x: anchorX, y: anchorY };
+    var ax = deskAnchor.x;
+    var ay = deskAnchor.y;
+    if (fromIcon) {
+      var tempPop = window.GDI.computeMenuPopupRect(items, ax, 2, desk.w, desk.h);
+      ay = Math.max(2, deskAnchor.y - tempPop.h - 2);
+    }
+    var pop = window.GDI.computeMenuPopupRect(items, ax, ay, desk.w, desk.h);
     childPopupMenu = {
       groupId: g.id,
       pop: pop,
       hoverIdx: -1,
       fromIcon: !!fromIcon
     };
-    window.USER.requestRedraw();
+    U.requestRedraw();
   }
 
   function hitTestGroupItems(g, contentRect, sx, sy) {
@@ -1485,19 +1510,21 @@
     return -1;
   }
 
-  function onPointerDown(win, localPt, screenPt, button, modifiers, isTouch) {
+  function onPointerDown(win, localPt, screenPt, button, modifiers, isTouch, rawScreenPt) {
     if (button !== 0) return;
     var U = window.USER;
     var sx = screenPt.x;
     var sy = screenPt.y;
+    var rx = rawScreenPt ? rawScreenPt.x : sx;
+    var ry = rawScreenPt ? rawScreenPt.y : sy;
     var mdi = lastClientRect;
 
-    // 1. Check open MDI child popup menu
+    // 1. Check open MDI child popup menu (drawn in 1x desktop overlay space)
     if (childPopupMenu && childPopupMenu.pop) {
       var pop = childPopupMenu.pop;
-      if (U.ptInRect(sx, sy, pop)) {
+      if (U.ptInRect(rx, ry, pop)) {
         for (var p = 0; p < pop.itemRects.length; p++) {
-          if (U.ptInRect(sx, sy, pop.itemRects[p]) && !pop.itemRects[p].item.sep) {
+          if (U.ptInRect(rx, ry, pop.itemRects[p]) && !pop.itemRects[p].item.sep) {
             var chosen = pop.itemRects[p].item;
             if (chosen.enabled !== false) {
               executeMdiCommand(findGroup(childPopupMenu.groupId), chosen.id);
@@ -1679,18 +1706,20 @@
     }
   }
 
-  function onPointerMove(win, localPt, screenPt) {
+  function onPointerMove(win, localPt, screenPt, modifiers, rawScreenPt) {
     var U = window.USER;
     var sx = screenPt.x;
     var sy = screenPt.y;
+    var rx = rawScreenPt ? rawScreenPt.x : sx;
+    var ry = rawScreenPt ? rawScreenPt.y : sy;
     var mdi = lastClientRect;
 
     if (childPopupMenu && childPopupMenu.pop) {
       var pop = childPopupMenu.pop;
       var nh = -1;
-      if (U.ptInRect(sx, sy, pop)) {
+      if (U.ptInRect(rx, ry, pop)) {
         for (var i = 0; i < pop.itemRects.length; i++) {
-          if (U.ptInRect(sx, sy, pop.itemRects[i]) && !pop.itemRects[i].item.sep) {
+          if (U.ptInRect(rx, ry, pop.itemRects[i]) && !pop.itemRects[i].item.sep) {
             nh = i;
             break;
           }
@@ -1726,21 +1755,21 @@
         var ny = Math.max(0, Math.min(mdi.h - 24, o.y + dy));
         childTrack.curRect = { x: nx, y: ny, w: o.w, h: o.h };
       } else {
-        var rx = o.x, ry = o.y, rw = o.w, rh = o.h;
+        var rx2 = o.x, ry2 = o.y, rw = o.w, rh = o.h;
         var d = childTrack.dir;
-        if (d.indexOf('e') !== -1) rw = Math.max(MIN_GROUP_W, Math.min(mdi.w - rx, o.w + dx));
-        if (d.indexOf('s') !== -1) rh = Math.max(MIN_GROUP_H, Math.min(mdi.h - ry, o.h + dy));
+        if (d.indexOf('e') !== -1) rw = Math.max(MIN_GROUP_W, Math.min(mdi.w - rx2, o.w + dx));
+        if (d.indexOf('s') !== -1) rh = Math.max(MIN_GROUP_H, Math.min(mdi.h - ry2, o.h + dy));
         if (d.indexOf('w') !== -1) {
           var nl = Math.max(0, Math.min(o.x + o.w - MIN_GROUP_W, o.x + dx));
           rw = o.x + o.w - nl;
-          rx = nl;
+          rx2 = nl;
         }
         if (d.indexOf('n') !== -1) {
           var nt = Math.max(0, Math.min(o.y + o.h - MIN_GROUP_H, o.y + dy));
           rh = o.y + o.h - nt;
-          ry = nt;
+          ry2 = nt;
         }
-        childTrack.curRect = { x: rx, y: ry, w: rw, h: rh };
+        childTrack.curRect = { x: rx2, y: ry2, w: rw, h: rh };
       }
       U.requestRedraw();
       return;
@@ -1810,10 +1839,7 @@
         } else {
           // Single-click on minimized MDI group icon opens its MDI Control Menu!
           var icR = getMinimizedGroupIconRect(srcG, mdi);
-          var tempItems = getMdiSystemMenuItems(srcG);
-          var desk = U.getDesktopSize();
-          var tempPop = window.GDI.computeMenuPopupRect(tempItems, icR.x, 2, desk.w, desk.h);
-          openChildSystemPopup(srcG, icR.x, Math.max(2, icR.y - tempPop.h - 2), true);
+          openChildSystemPopup(srcG, icR.x, icR.y, true);
           return;
         }
         U.requestRedraw();

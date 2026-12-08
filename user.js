@@ -8,6 +8,7 @@
   'use strict';
 
   var DESKTOP_STORAGE_KEY = 'win311_desktop_state_v2';
+  var ZOOM_STORAGE_KEY = 'win311_zoom2x_v1';
 
   var canvas = null;
   var displayCtx = null;
@@ -15,6 +16,8 @@
   var fbCtx = null;
   var prescaleCanvas = null;
   var prescaleCtx = null;
+  var zoomBufCanvas = null;
+  var zoomBufCtx = null;
   var ctx = null;
   var useSharpPrescale = false;
 
@@ -119,6 +122,10 @@
   // =========================================================================
 
   function registerWindow(spec) {
+    var initW = spec.w || 400;
+    var initH = spec.h || 300;
+    var initMinW = spec.minW || 160;
+    var initMinH = spec.minH || 120;
     var w = {
       id: spec.id,
       title: spec.title || '',
@@ -127,11 +134,21 @@
       getIcon: spec.getIcon || null,
       x: spec.x || 20,
       y: spec.y || 20,
-      w: spec.w || 400,
-      h: spec.h || 300,
-      minW: spec.minW || 160,
-      minH: spec.minH || 120,
+      w: initW,
+      h: initH,
+      minW: initMinW,
+      minH: initMinH,
+      baseMinW: initMinW,
+      baseMinH: initMinH,
+      logicalOuterW: initW,
+      logicalOuterH: initH,
+      zoom2x: false,
+      unzoomedClient: null,
       borderStyle: spec.borderStyle || null,
+      isNoChrome: spec.isNoChrome || null,
+      canAlwaysOnTop: !!spec.canAlwaysOnTop,
+      alwaysOnTop: !!spec.alwaysOnTop,
+      onAlwaysOnTopChange: spec.onAlwaysOnTopChange || null,
       resizable: spec.resizable !== false,
       maximizable: spec.maximizable !== false,
       minimizable: spec.minimizable !== false,
@@ -181,6 +198,89 @@
     return (window.GDI && window.GDI.icons && window.GDI.icons[w.iconKey]) || null;
   }
 
+  function isWindowNoChrome(w) {
+    return !!(w && w.isNoChrome && w.isNoChrome(w));
+  }
+
+  function getWindowChromeSize(w) {
+    var frame = (w.resizable || w.borderStyle === 'dialog') ? 4 : 1;
+    if (isWindowNoChrome(w)) {
+      return { w: frame * 2, h: frame * 2 };
+    }
+    var menus = w.getMenus(w);
+    var menuH = (menus && menus.length > 0) ? 19 : 0;
+    return { w: frame * 2, h: frame * 2 + 19 + menuH };
+  }
+
+  function syncWindowZoomBounds(w) {
+    if (!w) return;
+    var ch = getWindowChromeSize(w);
+    var S = w.zoom2x ? 2 : 1;
+    if (w.resizable) {
+      var fullChromeH = ((w.resizable || w.borderStyle === 'dialog') ? 8 : 2) + 19 + ((w.getMenus(w) || []).length > 0 ? 19 : 0);
+      var minCW = Math.max(24, w.baseMinW - ch.w);
+      var minCH = Math.max(24, w.baseMinH - fullChromeH);
+      w.minW = minCW * S + ch.w;
+      w.minH = minCH * S + ch.h;
+    } else {
+      var cw = Math.max(10, w.logicalOuterW - ch.w);
+      var chH = Math.max(10, w.logicalOuterH - ch.h);
+      w.w = cw * S + ch.w;
+      w.h = chH * S + ch.h;
+      w.minW = w.w;
+      w.minH = w.h;
+    }
+  }
+
+  function toClientPoints(w, parts, px, py) {
+    var cr = parts.clientRect;
+    if (!w || !w.zoom2x) {
+      return {
+        local: { x: px - cr.x, y: py - cr.y },
+        screen: { x: px, y: py },
+        raw: { x: px, y: py }
+      };
+    }
+    var lx = Math.floor((px - cr.x) / 2);
+    var ly = Math.floor((py - cr.y) / 2);
+    return {
+      local: { x: lx, y: ly },
+      screen: { x: cr.x + lx, y: cr.y + ly },
+      raw: { x: px, y: py }
+    };
+  }
+
+  function clientToDesktopPt(winId, pt) {
+    var w = windowMap[winId];
+    if (!w || !pt || !w.zoom2x) return pt;
+    var cr = getWindowParts(w).clientRect;
+    return {
+      x: cr.x + (pt.x - cr.x) * 2,
+      y: cr.y + (pt.y - cr.y) * 2
+    };
+  }
+
+  function winFieldDesktopRect(w, r) {
+    if (!w || !r || !w.zoom2x) return r;
+    var cr = getWindowParts(w).clientRect;
+    return {
+      x: cr.x + (r.x - cr.x) * 2,
+      y: cr.y + (r.y - cr.y) * 2,
+      w: r.w * 2,
+      h: r.h * 2
+    };
+  }
+
+  function winCaretDesktop(w, caret) {
+    if (!w || !caret || !w.zoom2x) return caret;
+    var cr = getWindowParts(w).clientRect;
+    return {
+      x: cr.x + (caret.x - cr.x) * 2,
+      y: cr.y + (caret.y - cr.y) * 2,
+      h: caret.h * 2
+    };
+  }
+
   function getWindowRect(w) {
     if (w.maximized && w.maximizable) {
       return { x: 0, y: 0, w: deskW, h: deskH, frame: 0 };
@@ -191,11 +291,13 @@
 
   function getWindowParts(w) {
     var wr = getWindowRect(w);
-    var mdiChild = w.getMdiMaximizedChild ? w.getMdiMaximizedChild(w) : null;
+    var noCh = isWindowNoChrome(w);
+    var mdiChild = (!noCh && w.getMdiMaximizedChild) ? w.getMdiMaximizedChild(w) : null;
     return window.GDI.computeWindowParts(wr, {
+      noChrome: noCh,
       minimizable: w.minimizable,
       maximizable: w.maximizable,
-      menus: w.getMenus(w),
+      menus: noCh ? [] : w.getMenus(w),
       mdiMaximizedChild: mdiChild
     });
   }
@@ -232,10 +334,20 @@
 
   function bringToFront(w) {
     var idx = windows.indexOf(w);
-    if (idx !== -1 && idx !== windows.length - 1) {
-      windows.splice(idx, 1);
+    if (idx === -1) return;
+    windows.splice(idx, 1);
+    if (w.alwaysOnTop) {
       windows.push(w);
+      return;
     }
+    var insertAt = windows.length;
+    for (var i = 0; i < windows.length; i++) {
+      if (windows[i].alwaysOnTop && !windows[i].closed && !windows[i].minimized) {
+        insertAt = i;
+        break;
+      }
+    }
+    windows.splice(insertAt, 0, w);
   }
 
   function activateWindow(id) {
@@ -243,13 +355,13 @@
     if (!w || w.closed || w.minimized) return;
     bringToFront(w);
     focusTarget = { kind: 'window', id: w.id };
-    updateFavicon(w);
+    updateFavicon(w, false);
     saveDesktopState();
     requestRedraw();
   }
 
-  function updateFavicon(w) {
-    if (!w || w.id === lastFaviconWinId) return;
+  function updateFavicon(w, force) {
+    if (!w || (!force && w.id === lastFaviconWinId)) return;
     var ic = getWindowIcon(w);
     if (!ic) return;
     var fav = document.getElementById('app-favicon');
@@ -438,8 +550,14 @@
   function setWindowSize(id, newW, newH) {
     var w = windowMap[id];
     if (!w) return;
-    w.w = newW | 0;
-    w.h = newH | 0;
+    if (!w.resizable) {
+      w.logicalOuterW = newW | 0;
+      w.logicalOuterH = newH | 0;
+      syncWindowZoomBounds(w);
+    } else {
+      w.w = newW | 0;
+      w.h = newH | 0;
+    }
     updateViewportSize();
     if (w.x + w.w > deskW - 2) {
       w.x = Math.max(2, deskW - w.w - 4);
@@ -449,6 +567,94 @@
     }
     clampWindowToDesktop(w);
     saveDesktopState();
+    requestRedraw();
+  }
+
+  function setWindowZoom(id, enable2x) {
+    var w = windowMap[id];
+    if (!w) return;
+    var next = !!enable2x;
+    if (w.zoom2x === next) return;
+
+    var ch = getWindowChromeSize(w);
+    if (w.resizable) {
+      if (next) {
+        var curCW = Math.max(24, w.w - ch.w);
+        var curCH = Math.max(24, w.h - ch.h);
+        w.unzoomedClient = { w: curCW, h: curCH };
+        w.zoom2x = true;
+        syncWindowZoomBounds(w);
+        w.w = Math.max(w.minW, curCW * 2 + ch.w);
+        w.h = Math.max(w.minH, curCH * 2 + ch.h);
+      } else {
+        var nextCW = w.unzoomedClient ? w.unzoomedClient.w : Math.round((w.w - ch.w) / 2);
+        var nextCH = w.unzoomedClient ? w.unzoomedClient.h : Math.round((w.h - ch.h) / 2);
+        w.unzoomedClient = null;
+        w.zoom2x = false;
+        syncWindowZoomBounds(w);
+        w.w = Math.max(w.minW, nextCW + ch.w);
+        w.h = Math.max(w.minH, nextCH + ch.h);
+      }
+    } else {
+      w.zoom2x = next;
+      syncWindowZoomBounds(w);
+    }
+
+    updateViewportSize();
+    if (w.x + w.w > deskW - 2) {
+      w.x = Math.max(2, deskW - w.w - 4);
+    }
+    if (w.y + w.h > deskH - 2) {
+      w.y = Math.max(2, deskH - w.h - 4);
+    }
+    clampWindowToDesktop(w);
+    if (w.onWindowResize) w.onWindowResize(w);
+    saveZoomState();
+    saveDesktopState();
+    requestRedraw();
+  }
+
+  function toggleWindowZoom(id) {
+    var w = windowMap[id];
+    if (!w) return;
+    setWindowZoom(id, !w.zoom2x);
+  }
+
+  function isWindowZoomed(id) {
+    var w = windowMap[id];
+    return !!(w && w.zoom2x);
+  }
+
+  function refreshWindowChrome(id, prevChromeH) {
+    var w = windowMap[id];
+    if (!w) return;
+    var ch = getWindowChromeSize(w);
+    syncWindowZoomBounds(w);
+    if (typeof prevChromeH === 'number' && !w.maximized) {
+      var deltaH = ch.h - prevChromeH;
+      w.h = Math.max(w.minH, w.h + deltaH);
+      w.y = Math.max(0, w.y - deltaH);
+    }
+    updateViewportSize();
+    clampWindowToDesktop(w);
+    if (w.onWindowResize) w.onWindowResize(w);
+    saveDesktopState();
+    requestRedraw();
+  }
+
+  function startWindowMove(id, px, py) {
+    var w = windowMap[id];
+    if (!w || w.maximized || w.minimized || w.closed) return;
+    captureWinId = null;
+    var wrMove = getWindowRect(w);
+    winTrack = {
+      winId: w.id,
+      mode: 'move',
+      startMX: px,
+      startMY: py,
+      origRect: { x: wrMove.x, y: wrMove.y, w: wrMove.w, h: wrMove.h },
+      curRect: { x: wrMove.x, y: wrMove.y, w: wrMove.w, h: wrMove.h }
+    };
     requestRedraw();
   }
 
@@ -467,8 +673,10 @@
       w.x = 8 + k * step;
       w.y = 8 + k * step;
       if (w.resizable) {
-        w.w = Math.max(w.minW, Math.min(540, deskW - w.x - 16));
-        w.h = Math.max(w.minH, Math.min(380, deskH - w.y - 64));
+        var prefW = w.zoom2x ? 920 : 540;
+        var prefH = w.zoom2x ? 640 : 380;
+        w.w = Math.max(w.minW, Math.min(prefW, deskW - w.x - 16));
+        w.h = Math.max(w.minH, Math.min(prefH, deskH - w.y - 64));
       }
       clampWindowToDesktop(w);
       if (w.onWindowResize) w.onWindowResize(w);
@@ -550,7 +758,48 @@
       { sep: true },
       { id: 'sys_switch', label: 'S&witch To...', accel: 'Ctrl+Esc', enabled: true }
     ];
+    if (w.canAlwaysOnTop) {
+      items.push({ sep: true });
+      items.push({ id: 'sys_ontop', label: 'Always on &Top', accel: '', enabled: true, checked: !!w.alwaysOnTop });
+    }
     return items;
+  }
+
+  // Standardized Zoom 2x section always placed directly above About in every application
+  function getEffectiveMenuItems(w, menuId) {
+    var raw = w.getMenuItems(w, menuId) || [];
+    if (menuId === 'mdi_sys') return raw;
+    var aboutIdx = -1;
+    for (var i = 0; i < raw.length; i++) {
+      var it = raw[i];
+      if (!it.sep && (it.id === 'about' || it.id === 'help_about')) {
+        aboutIdx = i;
+        break;
+      }
+    }
+    if (aboutIdx === -1) return raw;
+
+    var out = [];
+    var hasSepBeforeAbout = aboutIdx > 0 && !!raw[aboutIdx - 1].sep;
+    var copyUntil = hasSepBeforeAbout ? (aboutIdx - 1) : aboutIdx;
+    for (var k = 0; k < copyUntil; k++) {
+      out.push(raw[k]);
+    }
+    if (out.length > 0 && !out[out.length - 1].sep) {
+      out.push({ sep: true });
+    }
+    out.push({
+      id: 'sys_zoom2x',
+      label: '&Zoom 2x',
+      accel: '',
+      enabled: true,
+      checked: !!w.zoom2x
+    });
+    out.push({ sep: true });
+    for (var r = aboutIdx; r < raw.length; r++) {
+      out.push(raw[r]);
+    }
+    return out;
   }
 
   function getOpenMenuPopup() {
@@ -577,14 +826,14 @@
 
     if (openMenu.menuId === 'sys') {
       items = getSystemMenuItems(w);
-      ax = parts.sysBtnRect.x;
-      ay = parts.sysBtnRect.y + parts.sysBtnRect.h + 1;
+      ax = parts.sysBtnRect ? parts.sysBtnRect.x : parts.innerX;
+      ay = parts.sysBtnRect ? (parts.sysBtnRect.y + parts.sysBtnRect.h + 1) : parts.innerY;
     } else if (openMenu.menuId === 'mdi_sys' && parts.mdiSysRect) {
-      items = w.getMenuItems(w, 'mdi_sys');
+      items = getEffectiveMenuItems(w, 'mdi_sys');
       ax = parts.mdiSysRect.x;
       ay = parts.mdiSysRect.y + parts.mdiSysRect.h + 1;
     } else {
-      items = w.getMenuItems(w, openMenu.menuId);
+      items = getEffectiveMenuItems(w, openMenu.menuId);
       for (var i = 0; i < parts.menuTabs.length; i++) {
         if (parts.menuTabs[i].id === openMenu.menuId) {
           ax = parts.menuTabs[i].rect.x;
@@ -619,6 +868,15 @@
         break;
       case 'sys_switch':
         openTaskListModal();
+        break;
+      case 'sys_ontop':
+        w.alwaysOnTop = !w.alwaysOnTop;
+        bringToFront(w);
+        if (w.onAlwaysOnTopChange) w.onAlwaysOnTopChange(w, w.alwaysOnTop);
+        saveDesktopState();
+        break;
+      case 'sys_zoom2x':
+        toggleWindowZoom(w.id);
         break;
       case 'sys_move':
       case 'sys_size':
@@ -732,7 +990,13 @@
   // keyboard. Without a text target the field is parked, unreachable, in the corner.
   function placeSoftKeyboardField() {
     var field = getSoftKbdField();
-    var r = field ? (modal ? modalFieldDesktopRect(modal, field.rect) : field.rect) : null;
+    var actW = modal ? null : getActiveWindow();
+    var r = field
+      ? (modal ? modalFieldDesktopRect(modal, field.rect) : winFieldDesktopRect(actW, field.rect))
+      : null;
+    var caret = (field && field.caret)
+      ? (modal ? field.caret : winCaretDesktop(actW, field.caret))
+      : null;
     var mode = field ? (field.stream ? 'stream' : 'mirror') : '';
     if (mode !== softKbdMode) {
       softKbdMode = mode;
@@ -748,12 +1012,12 @@
       y = Math.round(canvas.offsetTop + r.y * sy);
       w = Math.max(1, Math.round(r.w * sx));
       h = Math.max(1, Math.round(r.h * sy));
-      if (field.caret) {
+      if (caret) {
         // Inner padding leaves the native caret where the editor draws its own: that is the spot
         // the browser keeps clear of its keyboard
-        padL = Math.max(0, Math.min(w - 1, Math.round((field.caret.x - r.x) * sx)));
-        padT = Math.max(0, Math.min(h - 1, Math.round((field.caret.y - r.y) * sy)));
-        padB = Math.max(0, h - padT - Math.max(1, Math.round(field.caret.h * sy)));
+        padL = Math.max(0, Math.min(w - 1, Math.round((caret.x - r.x) * sx)));
+        padT = Math.max(0, Math.min(h - 1, Math.round((caret.y - r.y) * sy)));
+        padB = Math.max(0, h - padT - Math.max(1, Math.round(caret.h * sy)));
       }
     }
     // An editor gets its own touches back (caret, selection) once the keyboard is known to be up
@@ -776,7 +1040,8 @@
     var field = getSoftKbdField();
     placeSoftKeyboardField();
     if (!field) return;
-    var hitRect = modal ? modalFieldDesktopRect(modal, field.rect) : field.rect;
+    var actW = modal ? null : getActiveWindow();
+    var hitRect = modal ? modalFieldDesktopRect(modal, field.rect) : winFieldDesktopRect(actW, field.rect);
     var focused = document.activeElement === softKbd;
     if (field.stream) {
       if (!focused && ptInRect(tapX, tapY, hitRect)) softKbd.focus();
@@ -1321,6 +1586,34 @@
   // 4. PERSISTENCE (LOCALSTORAGE)
   // =========================================================================
 
+  function saveZoomState() {
+    if (!booted) return;
+    try {
+      var prefs = {};
+      for (var i = 0; i < windows.length; i++) {
+        prefs[windows[i].id] = !!windows[i].zoom2x;
+      }
+      window.localStorage.setItem(ZOOM_STORAGE_KEY, JSON.stringify({ v: 1, zoom: prefs }));
+    } catch (e) {}
+  }
+
+  function loadZoomState() {
+    try {
+      var raw = window.localStorage.getItem(ZOOM_STORAGE_KEY);
+      if (!raw) return false;
+      var parsed = JSON.parse(raw);
+      if (!parsed || parsed.v !== 1 || !parsed.zoom) return false;
+      for (var i = 0; i < windows.length; i++) {
+        var w = windows[i];
+        w.zoom2x = !!parsed.zoom[w.id];
+        syncWindowZoomBounds(w);
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function saveDesktopState() {
     if (!booted) return;
     try {
@@ -1338,6 +1631,7 @@
           wasMaximized: w.wasMaximized,
           minimized: w.minimized,
           closed: w.closed,
+          alwaysOnTop: !!w.alwaysOnTop,
           iconX: w.iconX,
           iconY: w.iconY
         };
@@ -1353,6 +1647,7 @@
   }
 
   function saveAllStates() {
+    saveZoomState();
     saveDesktopState();
     for (var i = 0; i < windows.length; i++) {
       if (windows[i].saveAppState) {
@@ -1382,6 +1677,9 @@
           w.wasMaximized = !!(st.wasMaximized && w.maximizable);
           w.minimized = !!st.minimized;
           w.closed = !!st.closed;
+          if (w.canAlwaysOnTop && typeof st.alwaysOnTop === 'boolean') {
+            w.alwaysOnTop = st.alwaysOnTop;
+          }
           if (typeof st.iconX === 'number') w.iconX = st.iconX | 0;
           if (typeof st.iconY === 'number') w.iconY = st.iconY | 0;
         }
@@ -1437,14 +1735,16 @@
     var vh = window.innerHeight || document.documentElement.clientHeight || 480;
     var dpr = window.devicePixelRatio || 1;
 
-    // Ensure desktop workspace accommodates any open fixed-size window (e.g. Bang! Bang! or Zoom 2x)
+    // Ensure desktop workspace accommodates any open fixed-size window or Zoom 2x minimum window bounds
     var minDeskW = 640;
     var minDeskH = 480;
     for (var k = 0; k < windows.length; k++) {
       var ow = windows[k];
-      if (!ow.closed && !ow.minimized && !ow.resizable) {
-        if (ow.w + 8 > minDeskW) minDeskW = ow.w + 8;
-        if (ow.h + 8 > minDeskH) minDeskH = ow.h + 8;
+      if (!ow.closed && !ow.minimized) {
+        var reqW = ow.resizable ? ow.minW : ow.w;
+        var reqH = ow.resizable ? ow.minH : ow.h;
+        if (reqW + 8 > minDeskW) minDeskW = reqW + 8;
+        if (reqH + 8 > minDeskH) minDeskH = reqH + 8;
       }
     }
     var fitMinW = Math.max(600, minDeskW);
@@ -1542,7 +1842,25 @@
         ctx.beginPath();
         ctx.rect(parts.clientRect.x, parts.clientRect.y, parts.clientRect.w, parts.clientRect.h);
         ctx.clip();
-        w.drawClient(ctx, w, parts.clientRect, isWinActive);
+        if (w.zoom2x) {
+          var cr = parts.clientRect;
+          var lw = Math.max(1, Math.ceil(cr.w / 2));
+          var lh = Math.max(1, Math.ceil(cr.h / 2));
+          if (zoomBufCanvas.width < lw) zoomBufCanvas.width = lw;
+          if (zoomBufCanvas.height < lh) zoomBufCanvas.height = lh;
+          zoomBufCtx.save();
+          zoomBufCtx.imageSmoothingEnabled = false;
+          zoomBufCtx.beginPath();
+          zoomBufCtx.rect(0, 0, lw, lh);
+          zoomBufCtx.clip();
+          zoomBufCtx.translate(-cr.x, -cr.y);
+          w.drawClient(zoomBufCtx, w, { x: cr.x, y: cr.y, w: lw, h: lh }, isWinActive);
+          zoomBufCtx.restore();
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(zoomBufCanvas, 0, 0, lw, lh, cr.x, cr.y, lw * 2, lh * 2);
+        } else {
+          w.drawClient(ctx, w, parts.clientRect, isWinActive);
+        }
         ctx.restore();
       }
 
@@ -1676,10 +1994,8 @@
 
       var parts = getWindowParts(hitWin);
       if (ptInRect(px, py, parts.clientRect) && hitWin.getCursor) {
-        var customCur = hitWin.getCursor(hitWin, {
-          x: px - parts.clientRect.x,
-          y: py - parts.clientRect.y
-        }, { x: px, y: py });
+        var cPts = toClientPoints(hitWin, parts, px, py);
+        var customCur = hitWin.getCursor(hitWin, cPts.local, cPts.screen, cPts.raw);
         if (customCur) {
           canvas.style.cursor = customCur;
           return;
@@ -1765,13 +2081,15 @@
       var capWin = windowMap[captureWinId];
       if (capWin && !capWin.closed && !capWin.minimized && capWin.onPointerDown) {
         var capParts = getWindowParts(capWin);
+        var capPts = toClientPoints(capWin, capParts, px, py);
         capWin.onPointerDown(
           capWin,
-          { x: px - capParts.clientRect.x, y: py - capParts.clientRect.y },
-          { x: px, y: py },
+          capPts.local,
+          capPts.screen,
           button,
           modifiers,
-          isTouch
+          isTouch,
+          capPts.raw
         );
       }
       return;
@@ -1851,14 +2169,16 @@
       if (button !== 0) {
         var rcParts = getWindowParts(hitWin);
         if (ptInRect(px, py, rcParts.clientRect) && hitWin.onPointerDown) {
+          var rcPts = toClientPoints(hitWin, rcParts, px, py);
           captureWinId = hitWin.id;
           hitWin.onPointerDown(
             hitWin,
-            { x: px - rcParts.clientRect.x, y: py - rcParts.clientRect.y },
-            { x: px, y: py },
+            rcPts.local,
+            rcPts.screen,
             button,
             modifiers,
-            isTouch
+            isTouch,
+            rcPts.raw
           );
         }
         return;
@@ -1970,14 +2290,16 @@
 
       // Client Area
       if (ptInRect(px, py, parts.clientRect) && hitWin.onPointerDown) {
+        var downPts = toClientPoints(hitWin, parts, px, py);
         captureWinId = hitWin.id;
         hitWin.onPointerDown(
           hitWin,
-          { x: px - parts.clientRect.x, y: py - parts.clientRect.y },
-          { x: px, y: py },
+          downPts.local,
+          downPts.screen,
           button,
           modifiers,
-          isTouch
+          isTouch,
+          downPts.raw
         );
         return;
       }
@@ -2145,11 +2467,13 @@
       var cw = windowMap[captureWinId];
       if (cw && !cw.closed && !cw.minimized && cw.onPointerMove) {
         var cp = getWindowParts(cw);
+        var movePts = toClientPoints(cw, cp, px, py);
         cw.onPointerMove(
           cw,
-          { x: px - cp.clientRect.x, y: py - cp.clientRect.y },
-          { x: px, y: py },
-          modifiers
+          movePts.local,
+          movePts.screen,
+          modifiers,
+          movePts.raw
         );
       }
       return;
@@ -2160,11 +2484,13 @@
     if (hoverWin && hoverWin.onPointerMove) {
       var hp = getWindowParts(hoverWin);
       if (ptInRect(px, py, hp.clientRect)) {
+        var hovPts = toClientPoints(hoverWin, hp, px, py);
         hoverWin.onPointerMove(
           hoverWin,
-          { x: px - hp.clientRect.x, y: py - hp.clientRect.y },
-          { x: px, y: py },
-          modifiers
+          hovPts.local,
+          hovPts.screen,
+          modifiers,
+          hovPts.raw
         );
       }
     }
@@ -2236,6 +2562,9 @@
         targetWin.y = wt.curRect.y;
         targetWin.w = wt.curRect.w;
         targetWin.h = wt.curRect.h;
+        if (wt.mode === 'resize') {
+          targetWin.unzoomedClient = null;
+        }
         saveDesktopState();
         if (wt.mode === 'resize' && targetWin.onWindowResize) {
           targetWin.onWindowResize(targetWin);
@@ -2252,12 +2581,14 @@
       }
       if (cw && !cw.closed && !cw.minimized && cw.onPointerUp) {
         var cp = getWindowParts(cw);
+        var upPts = toClientPoints(cw, cp, px, py);
         cw.onPointerUp(
           cw,
-          { x: px - cp.clientRect.x, y: py - cp.clientRect.y },
-          { x: px, y: py },
+          upPts.local,
+          upPts.screen,
           button,
-          modifiers
+          modifiers,
+          upPts.raw
         );
       }
       updateMouseCursor(px, py);
@@ -2570,10 +2901,12 @@
           if (hitW && hitW.onTwoFingerTap) {
             activateWindow(hitW.id);
             var hp = getWindowParts(hitW);
+            var tfPts = toClientPoints(hitW, hp, twoFingerPt.x, twoFingerPt.y);
             hitW.onTwoFingerTap(
               hitW,
-              { x: twoFingerPt.x - hp.clientRect.x, y: twoFingerPt.y - hp.clientRect.y },
-              twoFingerPt
+              tfPts.local,
+              tfPts.screen,
+              tfPts.raw
             );
           }
         }
@@ -2690,7 +3023,7 @@
         clipboardText = txt;
         if (!modal && !openMenu) {
           var actW = getActiveWindow();
-          if (actW && (actW.id === 'notepad' || actW.id === 'calc') && actW.onMenuCommand) {
+          if (actW && (actW.id === 'notepad' || actW.id === 'calc' || actW.id === 'pbrush') && actW.onMenuCommand) {
             e.preventDefault();
             actW.onMenuCommand(actW, 'paste');
           }
@@ -2717,8 +3050,8 @@
 
     var activeWin = getActiveWindow();
 
-    // Blinking text-caret timer (500ms) for modal dialogs & Notepad editor
-    if (modal || (activeWin && activeWin.id === 'notepad')) {
+    // Blinking text-caret timer (500ms) for modal dialogs, Notepad editor & Paintbrush Text tool
+    if (modal || (activeWin && (activeWin.id === 'notepad' || activeWin.id === 'pbrush'))) {
       caretAccMs += dtMs;
       if (caretAccMs >= 500) {
         caretAccMs %= 500;
@@ -2762,10 +3095,14 @@
     var mine = windowMap.winmine;
     var np = windowMap.notepad;
     var cl = windowMap.calc;
+    var pb = windowMap.pbrush;
+    var ck = windowMap.clock;
 
     if (pm) {
-      pm.w = Math.min(436, deskW - 24);
-      pm.h = Math.min(286, deskH - 90);
+      var pmCh = getWindowChromeSize(pm);
+      var pmS = pm.zoom2x ? 2 : 1;
+      pm.w = Math.min((436 - pmCh.w) * pmS + pmCh.w, deskW - 24);
+      pm.h = Math.min((286 - pmCh.h) * pmS + pmCh.h, deskH - 90);
       pm.x = 6;
       pm.y = 6;
       pm.closed = false;
@@ -2773,8 +3110,10 @@
     }
 
     if (sol) {
-      sol.w = Math.min(560, deskW - 36);
-      sol.h = Math.min(384, deskH - 96);
+      var solCh = getWindowChromeSize(sol);
+      var solS = sol.zoom2x ? 2 : 1;
+      sol.w = Math.min((560 - solCh.w) * solS + solCh.w, deskW - 36);
+      sol.h = Math.min((384 - solCh.h) * solS + solCh.h, deskH - 96);
       sol.x = Math.max(22, Math.min(deskW - sol.w - 10, 26));
       sol.y = 22;
       sol.closed = false;
@@ -2788,27 +3127,20 @@
       mine.minimized = false;
     }
 
-    // Place minimized Notepad & Calculator icons cleanly at the bottom-left of the desktop
+    // Place minimized Notepad, Calculator, Paintbrush & live Clock icons cleanly at the bottom-left
     windows = [];
-    if (np) {
-      np.closed = false;
-      np.minimized = true;
-      np.iconX = -1;
-      np.iconY = -1;
-      windows.push(np);
-      var npPos = findFreeDesktopIconPos(np.id);
-      np.iconX = npPos.x;
-      np.iconY = npPos.y;
-    }
-    if (cl) {
-      cl.closed = false;
-      cl.minimized = true;
-      cl.iconX = -1;
-      cl.iconY = -1;
-      windows.push(cl);
-      var clPos = findFreeDesktopIconPos(cl.id);
-      cl.iconX = clPos.x;
-      cl.iconY = clPos.y;
+    var minApps = [np, cl, pb, ck];
+    for (var mi = 0; mi < minApps.length; mi++) {
+      var ma = minApps[mi];
+      if (!ma) continue;
+      ma.closed = false;
+      ma.minimized = true;
+      ma.iconX = -1;
+      ma.iconY = -1;
+      windows.push(ma);
+      var maPos = findFreeDesktopIconPos(ma.id);
+      ma.iconX = maPos.x;
+      ma.iconY = maPos.y;
     }
 
     // Order open windows bottom-to-top: Program Manager -> Solitaire -> Minesweeper
@@ -2831,6 +3163,10 @@
     fbCtx = fbCanvas.getContext('2d', { alpha: false });
     prescaleCanvas = document.createElement('canvas');
     prescaleCtx = prescaleCanvas.getContext('2d', { alpha: false });
+    zoomBufCanvas = document.createElement('canvas');
+    zoomBufCanvas.width = 640;
+    zoomBufCanvas.height = 480;
+    zoomBufCtx = zoomBufCanvas.getContext('2d', { alpha: false });
     ctx = displayCtx;
 
     updateViewportSize();
@@ -2843,17 +3179,20 @@
       if (window.WINMINE && window.WINMINE.init) window.WINMINE.init();
       if (window.NOTEPAD && window.NOTEPAD.init) window.NOTEPAD.init();
       if (window.CALC && window.CALC.init) window.CALC.init();
+      if (window.PBRUSH && window.PBRUSH.init) window.PBRUSH.init();
+      if (window.CLOCK && window.CLOCK.init) window.CLOCK.init();
 
+      loadZoomState();
       var hadDesktopSave = loadDesktopState();
       if (!hadDesktopSave) {
         applyInitialDefaultDesktopLayout();
-      } else {
-        updateViewportSize();
       }
+      updateViewportSize();
 
       booted = true;
       var act = getActiveWindow();
-      if (act) updateFavicon(act);
+      if (act) updateFavicon(act, true);
+      saveZoomState();
       saveDesktopState();
       bindEvents();
       requestRedraw();
@@ -2882,6 +3221,16 @@
     closeWindow: closeWindow,
     launchApp: launchApp,
     setWindowSize: setWindowSize,
+    setWindowZoom: setWindowZoom,
+    toggleWindowZoom: toggleWindowZoom,
+    isWindowZoomed: isWindowZoomed,
+    refreshWindowChrome: refreshWindowChrome,
+    startWindowMove: startWindowMove,
+    clientToDesktopPt: clientToDesktopPt,
+    refreshFavicon: function (id) {
+      var act = getActiveWindow();
+      if (act && act.id === id) updateFavicon(act, true);
+    },
     cascadeWindows: cascadeWindows,
     tileWindows: tileWindows,
     arrangeDesktopIcons: arrangeDesktopIcons,

@@ -452,6 +452,24 @@
       '#WWWWWWWWWWWW#',
       '##############'
     ], 7, 10, 'wait');
+
+    cursors.cross = cursorFromGrid([
+      '......WWW......',
+      '......W#W......',
+      '......W#W......',
+      '......W#W......',
+      '......W#W......',
+      '......W#W......',
+      'WWWWWWW#WWWWWWW',
+      'W######.######W',
+      'WWWWWWW#WWWWWWW',
+      '......W#W......',
+      '......W#W......',
+      '......W#W......',
+      '......W#W......',
+      '......W#W......',
+      '......WWW......'
+    ], 7, 7, 'crosshair');
   }
 
   function buildIcons() {
@@ -854,6 +872,26 @@
     var innerW = Math.max(40, rect.w - f * 2);
     var innerH = Math.max(20, rect.h - f * 2);
 
+    if (opts && opts.noChrome) {
+      return {
+        wr: rect,
+        innerX: innerX,
+        innerY: innerY,
+        innerW: innerW,
+        innerH: innerH,
+        titleRect: null,
+        sysBtnRect: null,
+        minBtnRect: null,
+        maxBtnRect: null,
+        captionAreaRect: null,
+        menuBarRect: null,
+        menuTabs: [],
+        mdiSysRect: null,
+        mdiRestoreRect: null,
+        clientRect: { x: innerX, y: innerY, w: innerW, h: innerH }
+      };
+    }
+
     var titleRect = { x: innerX, y: innerY, w: innerW, h: 18 };
     var sysBtnRect = { x: innerX, y: innerY, w: 18, h: 18 };
     var hasMin = opts.minimizable !== false;
@@ -979,8 +1017,9 @@
       drawBox(ctx, wr.x, wr.y, wr.w, wr.h, COLORS.black);
     }
 
-    // Title Bar
+    // Title Bar (omitted in CLOCK.EXE No Title mode)
     var tb = parts.titleRect;
+    if (!tb) return;
     ctx.fillStyle = isActive ? COLORS.activeCaption : COLORS.inactiveCaption;
     ctx.fillRect(tb.x, tb.y, tb.w, tb.h);
     ctx.fillStyle = COLORS.black;

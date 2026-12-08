@@ -28,10 +28,12 @@
       '  - Minesweeper     (WINMINE.EXE)',
       '  - Notepad         (NOTEPAD.EXE)',
       '  - Calculator      (CALC.EXE)',
+      '  - Paintbrush      (PBRUSH.EXE)',
+      '  - Clock           (CLOCK.EXE)',
       '  - Task List       (TASKMAN.EXE - Ctrl+Esc)',
       '',
-      'Tip: Press F5 in Notepad to insert the current Time/Date,',
-      'or start a file with .LOG on the first line!'
+      'Tip: Toggle Zoom 2x above About in any app menu to scale that',
+      'application independently! Press F5 in Notepad for Time/Date.'
     ].join('\n'),
     'WIN.INI': [
       '[windows]',
