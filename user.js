@@ -8,7 +8,6 @@
   'use strict';
 
   var DESKTOP_STORAGE_KEY = 'win311_desktop_state_v2';
-  var ZOOM_STORAGE_KEY = 'win311_zoom2x_v1';
 
   var canvas = null;
   var displayCtx = null;
@@ -16,8 +15,6 @@
   var fbCtx = null;
   var prescaleCanvas = null;
   var prescaleCtx = null;
-  var zoomBufCanvas = null;
-  var zoomBufCtx = null;
   var ctx = null;
   var useSharpPrescale = false;
 
@@ -122,8 +119,6 @@
   // =========================================================================
 
   function registerWindow(spec) {
-    var initW = spec.w || 400;
-    var initH = spec.h || 300;
     var initMinW = spec.minW || 160;
     var initMinH = spec.minH || 120;
     var w = {
@@ -134,19 +129,12 @@
       getIcon: spec.getIcon || null,
       x: spec.x || 20,
       y: spec.y || 20,
-      w: initW,
-      h: initH,
+      w: spec.w || 400,
+      h: spec.h || 300,
       minW: initMinW,
       minH: initMinH,
       baseMinW: initMinW,
       baseMinH: initMinH,
-      logicalOuterW: initW,
-      logicalOuterH: initH,
-      zoom2x: false,
-      handlesOwnZoom: !!spec.handlesOwnZoom,
-      keepContainerOnZoom: !!spec.keepContainerOnZoom,
-      unzoomedClient: null,
-      unzoomedRect: null,
       borderStyle: spec.borderStyle || null,
       isNoChrome: spec.isNoChrome || null,
       canAlwaysOnTop: !!spec.canAlwaysOnTop,
@@ -215,73 +203,14 @@
     return { w: frame * 2, h: frame * 2 + 19 + menuH };
   }
 
-  function syncWindowZoomBounds(w) {
-    if (!w) return;
+  // The minimum size of a resizable window is given for its full chrome: without caption and
+  // menu bar (Clock's No Title) it shrinks by their height
+  function syncWindowMinSize(w) {
+    if (!w || !w.resizable) return;
     var ch = getWindowChromeSize(w);
-    var S = w.zoom2x ? 2 : 1;
-    if (w.resizable) {
-      var fullChromeH = ((w.resizable || w.borderStyle === 'dialog') ? 8 : 2) + 19 + ((w.getMenus(w) || []).length > 0 ? 19 : 0);
-      var minCW = Math.max(24, w.baseMinW - ch.w);
-      var minCH = Math.max(24, w.baseMinH - fullChromeH);
-      w.minW = minCW + ch.w;
-      w.minH = minCH + ch.h;
-    } else {
-      var cw = Math.max(10, w.logicalOuterW - ch.w);
-      var chH = Math.max(10, w.logicalOuterH - ch.h);
-      w.w = cw * S + ch.w;
-      w.h = chH * S + ch.h;
-      w.minW = w.w;
-      w.minH = w.h;
-    }
-  }
-
-  function toClientPoints(w, parts, px, py) {
-    var cr = parts.clientRect;
-    if (!w || !w.zoom2x || w.handlesOwnZoom) {
-      return {
-        local: { x: px - cr.x, y: py - cr.y },
-        screen: { x: px, y: py },
-        raw: { x: px, y: py }
-      };
-    }
-    var lx = Math.floor((px - cr.x) / 2);
-    var ly = Math.floor((py - cr.y) / 2);
-    return {
-      local: { x: lx, y: ly },
-      screen: { x: cr.x + lx, y: cr.y + ly },
-      raw: { x: px, y: py }
-    };
-  }
-
-  function clientToDesktopPt(winId, pt) {
-    var w = windowMap[winId];
-    if (!w || !pt || !w.zoom2x || w.handlesOwnZoom) return pt;
-    var cr = getWindowParts(w).clientRect;
-    return {
-      x: cr.x + (pt.x - cr.x) * 2,
-      y: cr.y + (pt.y - cr.y) * 2
-    };
-  }
-
-  function winFieldDesktopRect(w, r) {
-    if (!w || !r || !w.zoom2x || w.handlesOwnZoom) return r;
-    var cr = getWindowParts(w).clientRect;
-    return {
-      x: cr.x + (r.x - cr.x) * 2,
-      y: cr.y + (r.y - cr.y) * 2,
-      w: r.w * 2,
-      h: r.h * 2
-    };
-  }
-
-  function winCaretDesktop(w, caret) {
-    if (!w || !caret || !w.zoom2x || w.handlesOwnZoom) return caret;
-    var cr = getWindowParts(w).clientRect;
-    return {
-      x: cr.x + (caret.x - cr.x) * 2,
-      y: cr.y + (caret.y - cr.y) * 2,
-      h: caret.h * 2
-    };
+    var fullChromeH = 8 + 19 + ((w.getMenus(w) || []).length > 0 ? 19 : 0);
+    w.minW = Math.max(24, w.baseMinW - ch.w) + ch.w;
+    w.minH = Math.max(24, w.baseMinH - fullChromeH) + ch.h;
   }
 
   function getWindowRect(w) {
@@ -552,14 +481,8 @@
   function setWindowSize(id, newW, newH) {
     var w = windowMap[id];
     if (!w) return;
-    if (!w.resizable) {
-      w.logicalOuterW = newW | 0;
-      w.logicalOuterH = newH | 0;
-      syncWindowZoomBounds(w);
-    } else {
-      w.w = newW | 0;
-      w.h = newH | 0;
-    }
+    w.w = newW | 0;
+    w.h = newH | 0;
     updateViewportSize();
     if (w.x + w.w > deskW - 2) {
       w.x = Math.max(2, deskW - w.w - 4);
@@ -572,79 +495,11 @@
     requestRedraw();
   }
 
-  function setWindowZoom(id, enable2x) {
-    var w = windowMap[id];
-    if (!w) return;
-    var next = !!enable2x;
-    if (w.zoom2x === next) return;
-
-    var ch = getWindowChromeSize(w);
-    if (w.keepContainerOnZoom) {
-      w.zoom2x = next;
-      syncWindowZoomBounds(w);
-    } else if (w.resizable) {
-      if (next) {
-        w.unzoomedRect = { x: w.x, y: w.y, w: w.w, h: w.h };
-        var curCW = Math.max(24, w.w - ch.w);
-        var curCH = Math.max(24, w.h - ch.h);
-        w.zoom2x = true;
-        syncWindowZoomBounds(w);
-        if (!w.maximized) {
-          w.w = Math.min(Math.max(w.minW, deskW - 4), Math.max(w.minW, curCW * 2 + ch.w));
-          w.h = Math.min(Math.max(w.minH, deskH - 4), Math.max(w.minH, curCH * 2 + ch.h));
-        }
-      } else {
-        w.zoom2x = false;
-        syncWindowZoomBounds(w);
-        if (!w.maximized) {
-          if (w.unzoomedRect) {
-            w.x = w.unzoomedRect.x;
-            w.y = w.unzoomedRect.y;
-            w.w = Math.max(w.minW, w.unzoomedRect.w);
-            w.h = Math.max(w.minH, w.unzoomedRect.h);
-          } else {
-            w.w = Math.max(w.minW, Math.round((w.w - ch.w) / 2) + ch.w);
-            w.h = Math.max(w.minH, Math.round((w.h - ch.h) / 2) + ch.h);
-          }
-        }
-        w.unzoomedRect = null;
-      }
-    } else {
-      w.zoom2x = next;
-      syncWindowZoomBounds(w);
-    }
-
-    if (!w.keepContainerOnZoom && !w.maximized) {
-      if (w.x + w.w > deskW - 2) {
-        w.x = Math.max(2, deskW - w.w - 4);
-      }
-      if (w.y + w.h > deskH - 2) {
-        w.y = Math.max(2, deskH - w.h - 4);
-      }
-      clampWindowToDesktop(w);
-    }
-    if (w.onWindowResize) w.onWindowResize(w);
-    saveZoomState();
-    saveDesktopState();
-    requestRedraw();
-  }
-
-  function toggleWindowZoom(id) {
-    var w = windowMap[id];
-    if (!w) return;
-    setWindowZoom(id, !w.zoom2x);
-  }
-
-  function isWindowZoomed(id) {
-    var w = windowMap[id];
-    return !!(w && w.zoom2x);
-  }
-
   function refreshWindowChrome(id, prevChromeH) {
     var w = windowMap[id];
     if (!w) return;
     var ch = getWindowChromeSize(w);
-    syncWindowZoomBounds(w);
+    syncWindowMinSize(w);
     if (typeof prevChromeH === 'number' && !w.maximized) {
       var deltaH = ch.h - prevChromeH;
       w.h = Math.max(w.minH, w.h + deltaH);
@@ -687,10 +542,8 @@
       w.x = 8 + k * step;
       w.y = 8 + k * step;
       if (w.resizable) {
-        var prefW = w.zoom2x ? 920 : 540;
-        var prefH = w.zoom2x ? 640 : 380;
-        w.w = Math.max(w.minW, Math.min(prefW, deskW - w.x - 16));
-        w.h = Math.max(w.minH, Math.min(prefH, deskH - w.y - 64));
+        w.w = Math.max(w.minW, Math.min(540, deskW - w.x - 16));
+        w.h = Math.max(w.minH, Math.min(380, deskH - w.y - 64));
       }
       clampWindowToDesktop(w);
       if (w.onWindowResize) w.onWindowResize(w);
@@ -779,43 +632,6 @@
     return items;
   }
 
-  // Standardized Zoom 2x section always placed directly above About in every application
-  function getEffectiveMenuItems(w, menuId) {
-    var raw = w.getMenuItems(w, menuId) || [];
-    if (menuId === 'mdi_sys') return raw;
-    var aboutIdx = -1;
-    for (var i = 0; i < raw.length; i++) {
-      var it = raw[i];
-      if (!it.sep && (it.id === 'about' || it.id === 'help_about')) {
-        aboutIdx = i;
-        break;
-      }
-    }
-    if (aboutIdx === -1) return raw;
-
-    var out = [];
-    var hasSepBeforeAbout = aboutIdx > 0 && !!raw[aboutIdx - 1].sep;
-    var copyUntil = hasSepBeforeAbout ? (aboutIdx - 1) : aboutIdx;
-    for (var k = 0; k < copyUntil; k++) {
-      out.push(raw[k]);
-    }
-    if (out.length > 0 && !out[out.length - 1].sep) {
-      out.push({ sep: true });
-    }
-    out.push({
-      id: 'sys_zoom2x',
-      label: '&Zoom 2x',
-      accel: '',
-      enabled: true,
-      checked: !!w.zoom2x
-    });
-    out.push({ sep: true });
-    for (var r = aboutIdx; r < raw.length; r++) {
-      out.push(raw[r]);
-    }
-    return out;
-  }
-
   function getOpenMenuPopup() {
     if (!openMenu) return null;
     var w = windowMap[openMenu.winId];
@@ -843,11 +659,11 @@
       ax = parts.sysBtnRect ? parts.sysBtnRect.x : parts.innerX;
       ay = parts.sysBtnRect ? (parts.sysBtnRect.y + parts.sysBtnRect.h + 1) : parts.innerY;
     } else if (openMenu.menuId === 'mdi_sys' && parts.mdiSysRect) {
-      items = getEffectiveMenuItems(w, 'mdi_sys');
+      items = w.getMenuItems(w, 'mdi_sys');
       ax = parts.mdiSysRect.x;
       ay = parts.mdiSysRect.y + parts.mdiSysRect.h + 1;
     } else {
-      items = getEffectiveMenuItems(w, openMenu.menuId);
+      items = w.getMenuItems(w, openMenu.menuId);
       for (var i = 0; i < parts.menuTabs.length; i++) {
         if (parts.menuTabs[i].id === openMenu.menuId) {
           ax = parts.menuTabs[i].rect.x;
@@ -889,9 +705,6 @@
         if (w.onAlwaysOnTopChange) w.onAlwaysOnTopChange(w, w.alwaysOnTop);
         saveDesktopState();
         break;
-      case 'sys_zoom2x':
-        toggleWindowZoom(w.id);
-        break;
       case 'sys_move':
       case 'sys_size':
         break;
@@ -918,39 +731,13 @@
     return { x: x | 0, y: y | 0 };
   }
 
-  function modalScale(m) {
-    return (m && m.scale > 1) ? m.scale : 1;
-  }
-
-  function toModalLogicalPt(m, px, py) {
-    var S = modalScale(m);
-    if (S === 1) return { x: px, y: py };
-    return {
-      x: m.x + Math.floor((px - m.x) / S),
-      y: m.y + Math.floor((py - m.y) / S)
-    };
-  }
-
-  function modalFieldDesktopRect(m, r) {
-    if (!m || !r) return r;
-    var S = modalScale(m);
-    if (S === 1) return r;
-    return {
-      x: m.x + (r.x - m.x) * S,
-      y: m.y + (r.y - m.y) * S,
-      w: r.w * S,
-      h: r.h * S
-    };
-  }
-
   function openModal(spec) {
     openMenu = null;
     hoverMenuIndex = -1;
     menuBarDrag = false;
-    var S = modalScale(spec);
     var pos = (typeof spec.x === 'number' && typeof spec.y === 'number')
       ? { x: spec.x | 0, y: spec.y | 0 }
-      : centerDialog(spec.w * S, spec.h * S, spec.ownerId, !!spec.centerOnDesktop);
+      : centerDialog(spec.w, spec.h, spec.ownerId, !!spec.centerOnDesktop);
     spec.x = pos.x;
     spec.y = pos.y;
     spec.sysPressed = false;
@@ -1004,13 +791,7 @@
   // keyboard. Without a text target the field is parked, unreachable, in the corner.
   function placeSoftKeyboardField() {
     var field = getSoftKbdField();
-    var actW = modal ? null : getActiveWindow();
-    var r = field
-      ? (modal ? modalFieldDesktopRect(modal, field.rect) : winFieldDesktopRect(actW, field.rect))
-      : null;
-    var caret = (field && field.caret)
-      ? (modal ? field.caret : winCaretDesktop(actW, field.caret))
-      : null;
+    var r = field ? field.rect : null;
     var mode = field ? (field.stream ? 'stream' : 'mirror') : '';
     if (mode !== softKbdMode) {
       softKbdMode = mode;
@@ -1026,12 +807,12 @@
       y = Math.round(canvas.offsetTop + r.y * sy);
       w = Math.max(1, Math.round(r.w * sx));
       h = Math.max(1, Math.round(r.h * sy));
-      if (caret) {
+      if (field.caret) {
         // Inner padding leaves the native caret where the editor draws its own: that is the spot
         // the browser keeps clear of its keyboard
-        padL = Math.max(0, Math.min(w - 1, Math.round((caret.x - r.x) * sx)));
-        padT = Math.max(0, Math.min(h - 1, Math.round((caret.y - r.y) * sy)));
-        padB = Math.max(0, h - padT - Math.max(1, Math.round(caret.h * sy)));
+        padL = Math.max(0, Math.min(w - 1, Math.round((field.caret.x - r.x) * sx)));
+        padT = Math.max(0, Math.min(h - 1, Math.round((field.caret.y - r.y) * sy)));
+        padB = Math.max(0, h - padT - Math.max(1, Math.round(field.caret.h * sy)));
       }
     }
     // An editor gets its own touches back (caret, selection) once the keyboard is known to be up
@@ -1054,14 +835,12 @@
     var field = getSoftKbdField();
     placeSoftKeyboardField();
     if (!field) return;
-    var actW = modal ? null : getActiveWindow();
-    var hitRect = modal ? modalFieldDesktopRect(modal, field.rect) : winFieldDesktopRect(actW, field.rect);
     var focused = document.activeElement === softKbd;
     if (field.stream) {
-      if (!focused && ptInRect(tapX, tapY, hitRect)) softKbd.focus();
+      if (!focused && ptInRect(tapX, tapY, field.rect)) softKbd.focus();
       return;
     }
-    if (!focused && !summon && !ptInRect(tapX, tapY, hitRect)) return;
+    if (!focused && !summon && !ptInRect(tapX, tapY, field.rect)) return;
     if (!focused || summon) {
       // Digits-only fields ask for the numeric keypad (pattern is what iOS 12 understands)
       if (field.numeric) {
@@ -1073,8 +852,7 @@
       }
       // The keyboard covers the lower part of the screen (well over half of it on a phone held
       // sideways): keep the dialog in the upper third
-      var mh = modal.h * modalScale(modal);
-      modal.y = Math.min(modal.y, Math.max(4, Math.floor(deskH / 3) - mh));
+      modal.y = Math.min(modal.y, Math.max(4, Math.floor(deskH / 3) - modal.h));
     }
     if (!focused) softKbd.focus();
     // A fully selected value is mirrored as empty, so the first typed character replaces it
@@ -1600,34 +1378,6 @@
   // 4. PERSISTENCE (LOCALSTORAGE)
   // =========================================================================
 
-  function saveZoomState() {
-    if (!booted) return;
-    try {
-      var prefs = {};
-      for (var i = 0; i < windows.length; i++) {
-        prefs[windows[i].id] = !!windows[i].zoom2x;
-      }
-      window.localStorage.setItem(ZOOM_STORAGE_KEY, JSON.stringify({ v: 1, zoom: prefs }));
-    } catch (e) {}
-  }
-
-  function loadZoomState() {
-    try {
-      var raw = window.localStorage.getItem(ZOOM_STORAGE_KEY);
-      if (!raw) return false;
-      var parsed = JSON.parse(raw);
-      if (!parsed || parsed.v !== 1 || !parsed.zoom) return false;
-      for (var i = 0; i < windows.length; i++) {
-        var w = windows[i];
-        w.zoom2x = !!parsed.zoom[w.id];
-        syncWindowZoomBounds(w);
-      }
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
   function saveDesktopState() {
     if (!booted) return;
     try {
@@ -1661,7 +1411,6 @@
   }
 
   function saveAllStates() {
-    saveZoomState();
     saveDesktopState();
     for (var i = 0; i < windows.length; i++) {
       if (windows[i].saveAppState) {
@@ -1735,8 +1484,8 @@
 
   function clampWindowToDesktop(w) {
     if (w.resizable) {
-      if (w.w > deskW) w.w = Math.max(Math.min(w.minW, deskW), deskW);
-      if (w.h > deskH) w.h = Math.max(Math.min(w.minH, deskH), deskH);
+      if (w.w > deskW) w.w = deskW;
+      if (w.h > deskH) w.h = deskH;
     }
     if (w.x + 48 > deskW) w.x = Math.max(0, deskW - w.w);
     if (w.y + 28 > deskH) w.y = Math.max(0, deskH - w.h);
@@ -1749,7 +1498,7 @@
     var vh = window.innerHeight || document.documentElement.clientHeight || 480;
     var dpr = window.devicePixelRatio || 1;
 
-    // Fixed Windows 3.11 640x480 VGA desktop baseline: Zoom 2x NEVER alters the desktop container or 1x chrome scale
+    // Fixed Windows 3.11 640x480 VGA desktop baseline: open windows never alter the desktop size
     var cssW, cssH;
     if (vw >= 600 && vh >= 440) {
       useSharpPrescale = false;
@@ -1789,30 +1538,6 @@
       clampWindowToDesktop(windows[i]);
     }
     requestRedraw();
-  }
-
-  function drawZoomedRect(targetCtx, destRect, drawFn) {
-    if (!destRect || destRect.w <= 0 || destRect.h <= 0) return;
-    var lw = Math.max(1, Math.ceil(destRect.w / 2));
-    var lh = Math.max(1, Math.ceil(destRect.h / 2));
-    if (zoomBufCanvas.width < lw) zoomBufCanvas.width = lw;
-    if (zoomBufCanvas.height < lh) zoomBufCanvas.height = lh;
-    zoomBufCtx.save();
-    zoomBufCtx.imageSmoothingEnabled = false;
-    zoomBufCtx.beginPath();
-    zoomBufCtx.rect(0, 0, lw, lh);
-    zoomBufCtx.clip();
-    zoomBufCtx.translate(-destRect.x, -destRect.y);
-    drawFn(zoomBufCtx, { x: destRect.x, y: destRect.y, w: lw, h: lh });
-    zoomBufCtx.restore();
-
-    targetCtx.save();
-    targetCtx.beginPath();
-    targetCtx.rect(destRect.x, destRect.y, destRect.w, destRect.h);
-    targetCtx.clip();
-    targetCtx.imageSmoothingEnabled = false;
-    targetCtx.drawImage(zoomBufCanvas, 0, 0, lw, lh, destRect.x, destRect.y, lw * 2, lh * 2);
-    targetCtx.restore();
   }
 
   function renderFrame() {
@@ -1862,18 +1587,12 @@
       });
 
       if (parts.clientRect.w > 0 && parts.clientRect.h > 0) {
-        if (w.zoom2x && !w.handlesOwnZoom) {
-          drawZoomedRect(ctx, parts.clientRect, function (zCtx, logicalRect) {
-            w.drawClient(zCtx, w, logicalRect, isWinActive);
-          });
-        } else {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(parts.clientRect.x, parts.clientRect.y, parts.clientRect.w, parts.clientRect.h);
-          ctx.clip();
-          w.drawClient(ctx, w, parts.clientRect, isWinActive);
-          ctx.restore();
-        }
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(parts.clientRect.x, parts.clientRect.y, parts.clientRect.w, parts.clientRect.h);
+        ctx.clip();
+        w.drawClient(ctx, w, parts.clientRect, isWinActive);
+        ctx.restore();
       }
 
       if (w.drawOverlay) {
@@ -1891,21 +1610,10 @@
 
     // 5. Modal Dialog
     if (modal) {
-      var mScale = modalScale(modal);
-      if (mScale > 1) {
-        ctx.save();
-        ctx.translate(modal.x, modal.y);
-        ctx.scale(mScale, mScale);
-        ctx.translate(-modal.x, -modal.y);
-        ctx.imageSmoothingEnabled = false;
-      }
       var cl = G.drawDialogFrame(ctx, modal);
       modal._client = cl;
       if (modal.draw) {
         modal.draw(ctx, cl, caretVisible);
-      }
-      if (mScale > 1) {
-        ctx.restore();
       }
     }
     placeSoftKeyboardField();
@@ -1987,8 +1695,7 @@
 
     if (modal) {
       if (modal.getCursor) {
-        var mpt = toModalLogicalPt(modal, px, py);
-        canvas.style.cursor = modal.getCursor(mpt.x, mpt.y) || G.cursors.arrow;
+        canvas.style.cursor = modal.getCursor(px, py) || G.cursors.arrow;
       } else {
         canvas.style.cursor = G.cursors.arrow;
       }
@@ -2007,8 +1714,10 @@
 
       var parts = getWindowParts(hitWin);
       if (ptInRect(px, py, parts.clientRect) && hitWin.getCursor) {
-        var cPts = toClientPoints(hitWin, parts, px, py);
-        var customCur = hitWin.getCursor(hitWin, cPts.local, cPts.screen, cPts.raw);
+        var customCur = hitWin.getCursor(hitWin, {
+          x: px - parts.clientRect.x,
+          y: py - parts.clientRect.y
+        }, { x: px, y: py });
         if (customCur) {
           canvas.style.cursor = customCur;
           return;
@@ -2022,27 +1731,25 @@
     if (!modal || !modal._client) return;
     if (button === 2) return;
     var c = modal._client;
-    var S = modalScale(modal);
-    var lpt = toModalLogicalPt(modal, px, py);
 
-    if (ptInRect(lpt.x, lpt.y, c.sysRect)) {
+    if (ptInRect(px, py, c.sysRect)) {
       modal.sysPressed = true;
       requestRedraw();
       return;
     }
-    if (ptInRect(lpt.x, lpt.y, c.titleRect)) {
+    if (ptInRect(px, py, c.titleRect)) {
       modal.dragging = {
         startMX: px,
         startMY: py,
         origX: modal.x,
         origY: modal.y,
-        curRect: { x: modal.x, y: modal.y, w: modal.w * S, h: modal.h * S }
+        curRect: { x: modal.x, y: modal.y, w: modal.w, h: modal.h }
       };
       requestRedraw();
       return;
     }
     if (modal.onDown) {
-      modal.onDown(lpt.x, lpt.y, button);
+      modal.onDown(px, py, button);
     }
     syncSoftKeyboard(false, px, py);
   }
@@ -2050,18 +1757,14 @@
   function handleModalPointerMove(px, py) {
     if (!modal) return;
     if (modal.dragging) {
-      var S = modalScale(modal);
-      var mw = modal.w * S;
-      var mh = modal.h * S;
       var nx = modal.dragging.origX + (px - modal.dragging.startMX);
       var ny = modal.dragging.origY + (py - modal.dragging.startMY);
-      nx = Math.max(0, Math.min(deskW - mw, nx));
-      ny = Math.max(0, Math.min(deskH - mh, ny));
-      modal.dragging.curRect = { x: nx, y: ny, w: mw, h: mh };
+      nx = Math.max(0, Math.min(deskW - modal.w, nx));
+      ny = Math.max(0, Math.min(deskH - modal.h, ny));
+      modal.dragging.curRect = { x: nx, y: ny, w: modal.w, h: modal.h };
       requestRedraw();
     } else if (modal.onMove) {
-      var lpt = toModalLogicalPt(modal, px, py);
-      modal.onMove(lpt.x, lpt.y);
+      modal.onMove(px, py);
     }
     updateMouseCursor(px, py);
   }
@@ -2075,10 +1778,9 @@
       requestRedraw();
       return;
     }
-    var lpt = toModalLogicalPt(modal, px, py);
     if (modal.sysPressed) {
       modal.sysPressed = false;
-      if (modal._client && ptInRect(lpt.x, lpt.y, modal._client.sysRect)) {
+      if (modal._client && ptInRect(px, py, modal._client.sysRect)) {
         if (modal.onCancel) modal.onCancel();
         else closeModal();
       }
@@ -2086,7 +1788,7 @@
       return;
     }
     if (modal.onUp) {
-      modal.onUp(lpt.x, lpt.y, button);
+      modal.onUp(px, py, button);
     }
   }
 
@@ -2101,15 +1803,13 @@
       var capWin = windowMap[captureWinId];
       if (capWin && !capWin.closed && !capWin.minimized && capWin.onPointerDown) {
         var capParts = getWindowParts(capWin);
-        var capPts = toClientPoints(capWin, capParts, px, py);
         capWin.onPointerDown(
           capWin,
-          capPts.local,
-          capPts.screen,
+          { x: px - capParts.clientRect.x, y: py - capParts.clientRect.y },
+          { x: px, y: py },
           button,
           modifiers,
-          isTouch,
-          capPts.raw
+          isTouch
         );
       }
       return;
@@ -2201,16 +1901,14 @@
       if (button !== 0) {
         var rcParts = getWindowParts(hitWin);
         if (ptInRect(px, py, rcParts.clientRect) && hitWin.onPointerDown) {
-          var rcPts = toClientPoints(hitWin, rcParts, px, py);
           captureWinId = hitWin.id;
           hitWin.onPointerDown(
             hitWin,
-            rcPts.local,
-            rcPts.screen,
+            { x: px - rcParts.clientRect.x, y: py - rcParts.clientRect.y },
+            { x: px, y: py },
             button,
             modifiers,
-            isTouch,
-            rcPts.raw
+            isTouch
           );
         }
         return;
@@ -2331,16 +2029,14 @@
 
       // Client Area
       if (ptInRect(px, py, parts.clientRect) && hitWin.onPointerDown) {
-        var downPts = toClientPoints(hitWin, parts, px, py);
         captureWinId = hitWin.id;
         hitWin.onPointerDown(
           hitWin,
-          downPts.local,
-          downPts.screen,
+          { x: px - parts.clientRect.x, y: py - parts.clientRect.y },
+          { x: px, y: py },
           button,
           modifiers,
-          isTouch,
-          downPts.raw
+          isTouch
         );
         return;
       }
@@ -2509,13 +2205,11 @@
       var cw = windowMap[captureWinId];
       if (cw && !cw.closed && !cw.minimized && cw.onPointerMove) {
         var cp = getWindowParts(cw);
-        var movePts = toClientPoints(cw, cp, px, py);
         cw.onPointerMove(
           cw,
-          movePts.local,
-          movePts.screen,
-          modifiers,
-          movePts.raw
+          { x: px - cp.clientRect.x, y: py - cp.clientRect.y },
+          { x: px, y: py },
+          modifiers
         );
       }
       return;
@@ -2526,13 +2220,11 @@
     if (hoverWin && hoverWin.onPointerMove) {
       var hp = getWindowParts(hoverWin);
       if (ptInRect(px, py, hp.clientRect)) {
-        var hovPts = toClientPoints(hoverWin, hp, px, py);
         hoverWin.onPointerMove(
           hoverWin,
-          hovPts.local,
-          hovPts.screen,
-          modifiers,
-          hovPts.raw
+          { x: px - hp.clientRect.x, y: py - hp.clientRect.y },
+          { x: px, y: py },
+          modifiers
         );
       }
     }
@@ -2604,9 +2296,6 @@
         targetWin.y = wt.curRect.y;
         targetWin.w = wt.curRect.w;
         targetWin.h = wt.curRect.h;
-        if (wt.mode === 'resize') {
-          targetWin.unzoomedClient = null;
-        }
         saveDesktopState();
         if (wt.mode === 'resize' && targetWin.onWindowResize) {
           targetWin.onWindowResize(targetWin);
@@ -2623,14 +2312,12 @@
       }
       if (cw && !cw.closed && !cw.minimized && cw.onPointerUp) {
         var cp = getWindowParts(cw);
-        var upPts = toClientPoints(cw, cp, px, py);
         cw.onPointerUp(
           cw,
-          upPts.local,
-          upPts.screen,
+          { x: px - cp.clientRect.x, y: py - cp.clientRect.y },
+          { x: px, y: py },
           button,
-          modifiers,
-          upPts.raw
+          modifiers
         );
       }
       updateMouseCursor(px, py);
@@ -2950,12 +2637,10 @@
           if (hitW && hitW.onTwoFingerTap) {
             activateWindow(hitW.id);
             var hp = getWindowParts(hitW);
-            var tfPts = toClientPoints(hitW, hp, twoFingerPt.x, twoFingerPt.y);
             hitW.onTwoFingerTap(
               hitW,
-              tfPts.local,
-              tfPts.screen,
-              tfPts.raw
+              { x: twoFingerPt.x - hp.clientRect.x, y: twoFingerPt.y - hp.clientRect.y },
+              twoFingerPt
             );
           }
         }
@@ -3149,10 +2834,8 @@
     var ck = windowMap.clock;
 
     if (pm) {
-      var pmCh = getWindowChromeSize(pm);
-      var pmS = pm.zoom2x ? 2 : 1;
-      pm.w = Math.min((436 - pmCh.w) * pmS + pmCh.w, deskW - 24);
-      pm.h = Math.min((286 - pmCh.h) * pmS + pmCh.h, deskH - 90);
+      pm.w = Math.min(436, deskW - 24);
+      pm.h = Math.min(286, deskH - 90);
       pm.x = 6;
       pm.y = 6;
       pm.closed = false;
@@ -3160,10 +2843,8 @@
     }
 
     if (sol) {
-      var solCh = getWindowChromeSize(sol);
-      var solS = sol.zoom2x ? 2 : 1;
-      sol.w = Math.min((560 - solCh.w) * solS + solCh.w, deskW - 36);
-      sol.h = Math.min((384 - solCh.h) * solS + solCh.h, deskH - 96);
+      sol.w = Math.min(560, deskW - 36);
+      sol.h = Math.min(384, deskH - 96);
       sol.x = Math.max(22, Math.min(deskW - sol.w - 10, 26));
       sol.y = 22;
       sol.closed = false;
@@ -3221,10 +2902,6 @@
     fbCtx = fbCanvas.getContext('2d', { alpha: false });
     prescaleCanvas = document.createElement('canvas');
     prescaleCtx = prescaleCanvas.getContext('2d', { alpha: false });
-    zoomBufCanvas = document.createElement('canvas');
-    zoomBufCanvas.width = 640;
-    zoomBufCanvas.height = 480;
-    zoomBufCtx = zoomBufCanvas.getContext('2d', { alpha: false });
     ctx = displayCtx;
 
     updateViewportSize();
@@ -3241,7 +2918,9 @@
       if (window.PBRUSH && window.PBRUSH.init) window.PBRUSH.init();
       if (window.CLOCK && window.CLOCK.init) window.CLOCK.init();
 
-      loadZoomState();
+      for (var i = 0; i < windows.length; i++) {
+        syncWindowMinSize(windows[i]);
+      }
       var hadDesktopSave = loadDesktopState();
       if (!hadDesktopSave) {
         applyInitialDefaultDesktopLayout();
@@ -3251,7 +2930,6 @@
       booted = true;
       var act = getActiveWindow();
       if (act) updateFavicon(act, true);
-      saveZoomState();
       saveDesktopState();
       bindEvents();
       requestRedraw();
@@ -3280,13 +2958,8 @@
     closeWindow: closeWindow,
     launchApp: launchApp,
     setWindowSize: setWindowSize,
-    setWindowZoom: setWindowZoom,
-    toggleWindowZoom: toggleWindowZoom,
-    isWindowZoomed: isWindowZoomed,
     refreshWindowChrome: refreshWindowChrome,
     startWindowMove: startWindowMove,
-    clientToDesktopPt: clientToDesktopPt,
-    drawZoomedRect: drawZoomedRect,
     refreshFavicon: function (id) {
       var act = getActiveWindow();
       if (act && act.id === id) updateFavicon(act, true);

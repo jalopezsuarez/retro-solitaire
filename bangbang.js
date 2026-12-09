@@ -4,7 +4,7 @@
  * Authentic 16-color VGA resource bitmaps (Sun, Clouds, Birds, Flags, Cannons, CannonBall,
  * Bang!, Kaboom! & Rubble), cosine mountain/valley generator, wind shielding & divot craters,
  * GREEN/RED Cannon Fire Control panel, Configuration (Fine/Medium/Coarse accuracy, Wind,
- * Divots, 1 Player), C:\WINDOWS .SAV game files, WinHelp, Sound effects, and Zoom 2x mode.
+ * Divots, 1 Player), C:\WINDOWS .SAV game files, WinHelp and Sound effects.
  * Pure ES5 (iOS 12 Safari compatible, zero dependencies)
  */
 (function () {
@@ -125,8 +125,7 @@
         { label: 'Playing Against the Computer (CPU)', link: 'cpu' },
         { label: 'Wind, Mountains & Divots', link: 'physics' },
         { label: 'Hit Accuracy & 1 Player Practice', link: 'configure' },
-        { label: 'Saving and Recalling Games (.SAV)', link: 'files' },
-        { label: 'Zoom 2x Display Option', link: 'configure' }
+        { label: 'Saving and Recalling Games (.SAV)', link: 'files' }
       ]
     },
     aiming: {
@@ -182,8 +181,6 @@
         '- Divots: Carve craters on terrain impacts.',
         '- 1 Player: Solo target practice without turns.',
         '- vs. Computer: Face Novice, Skilled, or Ace AI.',
-        '- Help -> Zoom 2x: Pixel-double the battlefield',
-        '  and the Cannon Fire Control panel.',
         '',
         { label: 'Back to Bang! Bang! Help Index', link: 'contents' }
       ]
@@ -216,12 +213,7 @@
     if (window.USER) window.USER.requestRedraw();
   }
 
-  function zoomScale() {
-    return (window.USER && window.USER.isWindowZoomed && window.USER.isWindowZoomed('bangbang')) ? 2 : 1;
-  }
-
   function computeWindowDimensions() {
-    // 1x outer dimensions (USER scales the client area automatically when Zoom 2x is active)
     return {
       w: LOGICAL_W + CHROME_W,
       h: LOGICAL_H + CHROME_H
@@ -977,7 +969,7 @@
   // 4. MODAL DIALOGS (FIRE CONTROL, CONFIGURE, END OF GAME, OPEN/SAVE, ABOUT)
   // =========================================================================
 
-  function computeFireControlPos(S) {
+  function computeFireControlPos() {
     var U = window.USER;
     var desk = U.getDesktopSize();
     var bbWin = U.getWindow('bangbang');
@@ -988,10 +980,10 @@
       clientY = bbWin.y + 39;
     }
     var offsetX = game.curPlayer === 0 ? 3 : (LOGICAL_W - 3 - 255);
-    var px = clientX + offsetX * S;
-    var py = clientY + 3 * S;
-    px = Math.max(2, Math.min(desk.w - 255 * S - 2, px));
-    py = Math.max(2, Math.min(desk.h - 121 * S - 2, py));
+    var px = clientX + offsetX;
+    var py = clientY + 3;
+    px = Math.max(2, Math.min(desk.w - 255 - 2, px));
+    py = Math.max(2, Math.min(desk.h - 121 - 2, py));
     return { x: px | 0, y: py | 0 };
   }
 
@@ -1014,10 +1006,9 @@
     var U = window.USER;
     var p = game.curPlayer;
     var can = game.cannons[p];
-    var S = zoomScale();
     var pos = (resumeState && typeof resumeState.x === 'number')
       ? { x: resumeState.x, y: resumeState.y }
-      : computeFireControlPos(S);
+      : computeFireControlPos();
 
     var teamName = p === 0 ? 'GREEN' : 'RED';
     var teamColor = p === 0 ? '#00ff00' : '#ff0000';
@@ -1029,7 +1020,6 @@
       borderColor: G.COLORS.teal,
       innerBorder: true,
       draggableTop: true,
-      scale: S,
       x: pos.x,
       y: pos.y,
       w: 255,
@@ -1962,7 +1952,7 @@
     }
   }
 
-  function paintPlayfield1x(c) {
+  function paintPlayfield(c) {
     var G = window.GDI;
     var spr = ensureSprites();
 
@@ -2080,7 +2070,7 @@
   function drawClient(ctx, win, clientRect) {
     lastClientRect = { x: clientRect.x, y: clientRect.y, w: clientRect.w, h: clientRect.h };
     ensureSprites();
-    paintPlayfield1x(playCtx);
+    paintPlayfield(playCtx);
     ctx.drawImage(playBuf, clientRect.x, clientRect.y);
   }
 

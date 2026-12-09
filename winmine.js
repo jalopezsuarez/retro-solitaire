@@ -300,7 +300,6 @@
   // =========================================================================
 
   function computeWindowDimensions(cols, rows) {
-    // 1x outer dimensions (USER scales the client area automatically when Zoom 2x is active)
     return {
       w: cols * CELL + 24 + 2,
       h: rows * CELL + 67 + 40

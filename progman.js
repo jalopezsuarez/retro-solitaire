@@ -1323,10 +1323,6 @@
   // 3. MDI GEOMETRY, RENDERING & POINTER INTERACTION
   // =========================================================================
 
-  function progmanZoom() {
-    return (window.USER && window.USER.isWindowZoomed && window.USER.isWindowZoomed('progman')) ? 2 : 1;
-  }
-
   var grpSbDrag = null; // { groupId, part, startY, startVal, maxVal, thumbTravel }
 
   function getGroupScreenParts(g, mdiRect) {
@@ -1344,37 +1340,7 @@
     });
   }
 
-  function getMinimizedGroupOrdinal(g) {
-    var ord = 0;
-    for (var i = 0; i < groups.length; i++) {
-      if (groups[i].id === g.id) return ord;
-      if (groups[i].minimized) ord++;
-    }
-    return ord;
-  }
-
   function getMinimizedGroupIconRect(g, mdiRect) {
-    var S = progmanZoom();
-    if (S === 2) {
-      var ord = getMinimizedGroupOrdinal(g);
-      var slotW = 144;
-      var slotH = 104;
-      var stepX = 148;
-      var stepY = 106;
-      var cols = Math.max(1, Math.floor((mdiRect.w - 8) / stepX));
-      var col = ord % cols;
-      var row = Math.floor(ord / cols);
-      var zx = 4 + col * stepX;
-      var zy = Math.max(4, mdiRect.h - slotH - 4 - row * stepY);
-      return {
-        x: mdiRect.x + zx,
-        y: mdiRect.y + zy,
-        w: slotW,
-        h: slotH,
-        relX: zx,
-        relY: zy
-      };
-    }
     var iy = g.iconY < 0 ? Math.max(4, mdiRect.h - 58) : g.iconY;
     var ix = Math.max(4, Math.min(mdiRect.w - 72, g.iconX));
     iy = Math.max(4, Math.min(mdiRect.h - 54, iy));
@@ -1399,16 +1365,15 @@
 
   function computeGroupItemView(g, rawRect) {
     var G = window.GDI;
-    var S = progmanZoom();
     ensureItemCoords(g, rawRect.w);
 
-    function buildPositions(availLogW) {
+    function buildPositions(availW) {
       var list = [];
       var maxBot = 0;
-      if (S === 2 || options.autoArrange) {
+      if (options.autoArrange) {
         var cellW = 78;
         var cellH = 62;
-        var cols = Math.max(1, Math.floor((Math.max(88, availLogW) - 8) / cellW));
+        var cols = Math.max(1, Math.floor((Math.max(88, availW) - 8) / cellW));
         for (var i = 0; i < g.items.length; i++) {
           var col = i % cols;
           var row = Math.floor(i / cols);
@@ -1428,12 +1393,12 @@
       return { list: list, maxBot: maxBot };
     }
 
-    var logH = Math.max(24, Math.floor(rawRect.h / S));
-    var pass1 = buildPositions(Math.floor(rawRect.w / S));
-    var needVBar = pass1.maxBot > logH && rawRect.w >= 56 && rawRect.h >= 36;
+    var viewH = Math.max(24, rawRect.h);
+    var pass1 = buildPositions(rawRect.w);
+    var needVBar = pass1.maxBot > viewH && rawRect.w >= 56 && rawRect.h >= 36;
     var viewW = needVBar ? Math.max(24, rawRect.w - 16) : rawRect.w;
-    var finalPos = needVBar ? buildPositions(Math.floor(viewW / S)) : pass1;
-    var maxScrollY = needVBar ? Math.max(0, finalPos.maxBot - logH + 4) : 0;
+    var finalPos = needVBar ? buildPositions(viewW) : pass1;
+    var maxScrollY = needVBar ? Math.max(0, finalPos.maxBot - viewH + 4) : 0;
     if (typeof g.scrollY !== 'number') g.scrollY = 0;
     if (g.scrollY > maxScrollY) g.scrollY = maxScrollY;
     if (g.scrollY < 0) g.scrollY = 0;
@@ -1451,7 +1416,6 @@
       : null;
 
     return {
-      zoom: S,
       viewRect: { x: rawRect.x, y: rawRect.y, w: viewW, h: rawRect.h },
       positions: finalPos.list,
       scrollY: g.scrollY,
@@ -1480,16 +1444,12 @@
       }
     }
 
-    if (gv.zoom === 2 && window.USER.drawZoomedRect) {
-      window.USER.drawZoomedRect(ctx, vr, paintItems);
-    } else {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(vr.x, vr.y, vr.w, vr.h);
-      ctx.clip();
-      paintItems(ctx, vr);
-      ctx.restore();
-    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(vr.x, vr.y, vr.w, vr.h);
+    ctx.clip();
+    paintItems(ctx, vr);
+    ctx.restore();
 
     if (gv.vBar) {
       var activePart = (grpSbDrag && grpSbDrag.groupId === g.id) ? grpSbDrag.part : null;
@@ -1499,7 +1459,6 @@
 
   function drawClient(ctx, win, clientRect, isProgmanActive) {
     var G = window.GDI;
-    var S = progmanZoom();
     lastClientRect = { x: clientRect.x, y: clientRect.y, w: clientRect.w, h: clientRect.h };
 
     // Initialize default minimized group icon Y relative to bottom of MDICLIENT on first paint
@@ -1522,10 +1481,10 @@
     var maxChild = getMdiMaximizedChild();
 
     if (maxChild) {
-      // Maximized MDI group fills entire MDICLIENT (1x scrollbar + 1x/2x icons)
+      // Maximized MDI group fills entire MDICLIENT
       drawGroupItems(ctx, maxChild, clientRect, isProgmanActive);
     } else {
-      // 1. Minimized Program Group icons at bottom of MDICLIENT (content -> 2x when zoomed)
+      // 1. Minimized Program Group icons at bottom of MDICLIENT
       for (var i = 0; i < groups.length; i++) {
         var mg = groups[i];
         if (!mg.minimized) continue;
@@ -1537,20 +1496,10 @@
           ? (clientRect.y + itemDrag.curY)
           : icR.y;
         var grpSel = isProgmanActive && ag === mg;
-        if (S === 2 && window.USER.drawZoomedRect) {
-          (function (dx, dy, sel, title) {
-            window.USER.drawZoomedRect(ctx, { x: dx, y: dy, w: 144, h: 104 }, function (zCtx, zBox) {
-              zCtx.fillStyle = G.COLORS.appWorkspace;
-              zCtx.fillRect(zBox.x, zBox.y, zBox.w, zBox.h);
-              G.drawIconWithLabel(zCtx, G.icons.group, title, zBox.x, zBox.y, 72, sel);
-            });
-          })(drawX, drawY, grpSel, mg.title);
-        } else {
-          G.drawIconWithLabel(ctx, G.icons.group, mg.title, drawX, drawY, icR.w, grpSel);
-        }
+        G.drawIconWithLabel(ctx, G.icons.group, mg.title, drawX, drawY, icR.w, grpSel);
       }
 
-      // 2. Open Restored Program Group Child Windows in Z-order (frames, titlebars & buttons stay 1x!)
+      // 2. Open Restored Program Group Child Windows in Z-order
       for (var k = 0; k < groups.length; k++) {
         var og = groups[k];
         if (og.minimized) continue;
@@ -1582,17 +1531,7 @@
       if (dg && dg.items[itemDrag.itemIdx]) {
         var dit = dg.items[itemDrag.itemIdx];
         var dic = G.icons[dit.iconKey] || G.icons.progman;
-        var fx = clientRect.x + itemDrag.curX;
-        var fy = clientRect.y + itemDrag.curY;
-        if (S === 2 && window.USER.drawZoomedRect) {
-          window.USER.drawZoomedRect(ctx, { x: fx, y: fy, w: 140, h: 108 }, function (zCtx, zBox) {
-            zCtx.fillStyle = G.COLORS.windowBg;
-            zCtx.fillRect(zBox.x, zBox.y, zBox.w, zBox.h);
-            G.drawIconWithLabel(zCtx, dic, dit.title, zBox.x, zBox.y, 70, true);
-          });
-        } else {
-          G.drawIconWithLabel(ctx, dic, dit.title, fx, fy, 70, true);
-        }
+        G.drawIconWithLabel(ctx, dic, dit.title, clientRect.x + itemDrag.curX, clientRect.y + itemDrag.curY, 70, true);
       }
     }
 
@@ -1641,12 +1580,11 @@
     var U = window.USER;
     var desk = U.getDesktopSize();
     var items = getMdiSystemMenuItems(g);
-    var deskAnchor = U.clientToDesktopPt ? U.clientToDesktopPt('progman', { x: anchorX, y: anchorY }) : { x: anchorX, y: anchorY };
-    var ax = deskAnchor.x;
-    var ay = deskAnchor.y;
+    var ax = anchorX;
+    var ay = anchorY;
     if (fromIcon) {
       var tempPop = window.GDI.computeMenuPopupRect(items, ax, 2, desk.w, desk.h);
-      ay = Math.max(2, deskAnchor.y - tempPop.h - 2);
+      ay = Math.max(2, anchorY - tempPop.h - 2);
     }
     var pop = window.GDI.computeMenuPopupRect(items, ax, ay, desk.w, desk.h);
     childPopupMenu = {
@@ -1696,9 +1634,8 @@
     var U = window.USER;
     var gv = computeGroupItemView(g, rawContentRect);
     if (!U.ptInRect(sx, sy, gv.viewRect)) return { idx: -1, gv: gv };
-    var S = gv.zoom;
-    var lx = Math.floor((sx - gv.viewRect.x) / S);
-    var ly = Math.floor((sy - gv.viewRect.y) / S) + gv.scrollY;
+    var lx = sx - gv.viewRect.x;
+    var ly = sy - gv.viewRect.y + gv.scrollY;
     for (var i = g.items.length - 1; i >= 0; i--) {
       var pos = gv.positions[i];
       if (lx >= pos.x && lx < pos.x + 70 && ly >= pos.y && ly < pos.y + 54) {
@@ -1708,21 +1645,19 @@
     return { idx: -1, gv: gv };
   }
 
-  function onPointerDown(win, localPt, screenPt, button, modifiers, isTouch, rawScreenPt) {
+  function onPointerDown(win, localPt, screenPt, button, modifiers, isTouch) {
     if (button !== 0) return;
     var U = window.USER;
     var sx = screenPt.x;
     var sy = screenPt.y;
-    var rx = rawScreenPt ? rawScreenPt.x : sx;
-    var ry = rawScreenPt ? rawScreenPt.y : sy;
     var mdi = lastClientRect;
 
-    // 1. Check open MDI child popup menu (drawn in 1x desktop overlay space)
+    // 1. Check open MDI child popup menu
     if (childPopupMenu && childPopupMenu.pop) {
       var pop = childPopupMenu.pop;
-      if (U.ptInRect(rx, ry, pop)) {
+      if (U.ptInRect(sx, sy, pop)) {
         for (var p = 0; p < pop.itemRects.length; p++) {
-          if (U.ptInRect(rx, ry, pop.itemRects[p]) && !pop.itemRects[p].item.sep) {
+          if (U.ptInRect(sx, sy, pop.itemRects[p]) && !pop.itemRects[p].item.sep) {
             var chosen = pop.itemRects[p].item;
             if (chosen.enabled !== false) {
               executeMdiCommand(findGroup(childPopupMenu.groupId), chosen.id);
@@ -1752,8 +1687,8 @@
           return;
         }
         lastItemTap = { key: mKey, time: nowM };
-        var mPosX = mRes.pos.x * mRes.gv.zoom;
-        var mPosY = (mRes.pos.y - mRes.gv.scrollY) * mRes.gv.zoom;
+        var mPosX = mRes.pos.x;
+        var mPosY = mRes.pos.y - mRes.gv.scrollY;
         itemDrag = {
           kind: 'item',
           groupId: maxChild.id,
@@ -1856,8 +1791,8 @@
               return;
             }
             lastItemTap = { key: itKey, time: nowIt };
-            var startRelX = (parts.clientRect.x - mdi.x) + hRes.pos.x * hRes.gv.zoom;
-            var startRelY = (parts.clientRect.y - mdi.y) + (hRes.pos.y - hRes.gv.scrollY) * hRes.gv.zoom;
+            var startRelX = (parts.clientRect.x - mdi.x) + hRes.pos.x;
+            var startRelY = (parts.clientRect.y - mdi.y) + hRes.pos.y - hRes.gv.scrollY;
             itemDrag = {
               kind: 'item',
               groupId: g.id,
@@ -1910,12 +1845,10 @@
     }
   }
 
-  function onPointerMove(win, localPt, screenPt, modifiers, rawScreenPt) {
+  function onPointerMove(win, localPt, screenPt, modifiers) {
     var U = window.USER;
     var sx = screenPt.x;
     var sy = screenPt.y;
-    var rx = rawScreenPt ? rawScreenPt.x : sx;
-    var ry = rawScreenPt ? rawScreenPt.y : sy;
     var mdi = lastClientRect;
 
     if (grpSbDrag) {
@@ -1933,9 +1866,9 @@
     if (childPopupMenu && childPopupMenu.pop) {
       var pop = childPopupMenu.pop;
       var nh = -1;
-      if (U.ptInRect(rx, ry, pop)) {
+      if (U.ptInRect(sx, sy, pop)) {
         for (var i = 0; i < pop.itemRects.length; i++) {
-          if (U.ptInRect(rx, ry, pop.itemRects[i]) && !pop.itemRects[i].item.sep) {
+          if (U.ptInRect(sx, sy, pop.itemRects[i]) && !pop.itemRects[i].item.sep) {
             nh = i;
             break;
           }
@@ -2243,8 +2176,6 @@
       h: 286,
       minW: 260,
       minH: 180,
-      handlesOwnZoom: true,
-      keepContainerOnZoom: true,
       resizable: true,
       maximizable: true,
       minimizable: true,

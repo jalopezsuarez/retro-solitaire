@@ -170,34 +170,14 @@
   // 1. TABLE METRICS & LAYOUT
   // =========================================================================
 
-  function solZoom() {
-    return (window.USER && window.USER.isWindowZoomed && window.USER.isWindowZoomed('sol')) ? 2 : 1;
-  }
-
   function getSubRects(clientRect) {
-    var S = solZoom();
     var statusH = options.statusBar ? 17 : 0;
-    var rawFeltH = Math.max(10, clientRect.h - statusH);
-    var rawFeltRect = { x: clientRect.x, y: clientRect.y, w: clientRect.w, h: rawFeltH };
-    var feltRect = {
-      x: clientRect.x,
-      y: clientRect.y,
-      w: Math.max(10, Math.ceil(clientRect.w / S)),
-      h: Math.max(10, Math.ceil(rawFeltH / S))
-    };
+    var feltH = Math.max(10, clientRect.h - statusH);
+    var feltRect = { x: clientRect.x, y: clientRect.y, w: clientRect.w, h: feltH };
     var statusRect = options.statusBar
-      ? { x: clientRect.x, y: clientRect.y + rawFeltH, w: clientRect.w, h: 17 }
+      ? { x: clientRect.x, y: clientRect.y + feltH, w: clientRect.w, h: 17 }
       : null;
-    return { feltRect: feltRect, rawFeltRect: rawFeltRect, statusRect: statusRect, zoom: S };
-  }
-
-  function toFeltPoint(screenPt) {
-    var S = solZoom();
-    if (S === 1) return screenPt;
-    return {
-      x: lastClientRect.x + Math.floor((screenPt.x - lastClientRect.x) / S),
-      y: lastClientRect.y + Math.floor((screenPt.y - lastClientRect.y) / S)
-    };
+    return { feltRect: feltRect, statusRect: statusRect };
   }
 
   function getTableLayout(feltRect) {
@@ -1364,127 +1344,122 @@
 
     lastClientRect = { x: clientRect.x, y: clientRect.y, w: clientRect.w, h: clientRect.h };
     var subs = getSubRects(clientRect);
+    var felt = subs.feltRect;
 
-    function paintFelt(fCtx, felt) {
-      fCtx.fillStyle = G.COLORS.felt;
-      fCtx.fillRect(felt.x, felt.y, felt.w, felt.h);
+    // 1. Felt Table
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(felt.x, felt.y, felt.w, felt.h);
+    ctx.clip();
 
-      if (cascade) {
-        fCtx.drawImage(cascade.canvas, felt.x, felt.y);
+    ctx.fillStyle = G.COLORS.felt;
+    ctx.fillRect(felt.x, felt.y, felt.w, felt.h);
+
+    if (cascade) {
+      ctx.drawImage(cascade.canvas, felt.x, felt.y);
+    } else {
+      var layout = getTableLayout(felt);
+      var backSprite = getActiveDeckSprite();
+      var baseBackSprite = C.backs[options.deckIndex] || C.backs[0];
+      var i, f, t, items, item, spr;
+
+      // Stock
+      if (game.stock.length === 0) {
+        var emptySpr = canRecycleStock() ? C.getTalonO() : (game.waste.length > 0 && options.scoring === 'vegas' ? C.getTalonX() : C.getTalonO());
+        if (options.scoring === 'vegas' && !canRecycleStock()) emptySpr = C.getTalonX();
+        ctx.drawImage(emptySpr, layout.stock.x, layout.stock.y);
       } else {
-        var layout = getTableLayout(felt);
-        var backSprite = getActiveDeckSprite();
-        var baseBackSprite = C.backs[options.deckIndex] || C.backs[0];
-        var i, f, t, items, item, spr;
-
-        // Stock
-        if (game.stock.length === 0) {
-          var emptySpr = canRecycleStock() ? C.getTalonO() : (game.waste.length > 0 && options.scoring === 'vegas' ? C.getTalonX() : C.getTalonO());
-          if (options.scoring === 'vegas' && !canRecycleStock()) emptySpr = C.getTalonX();
-          fCtx.drawImage(emptySpr, layout.stock.x, layout.stock.y);
-        } else {
-          items = getPileRenderedCards(layout, 'stock', 0);
-          for (i = 0; i < items.length; i++) {
-            spr = (i === items.length - 1) ? backSprite : baseBackSprite;
-            fCtx.drawImage(spr, items[i].x, items[i].y);
-          }
+        items = getPileRenderedCards(layout, 'stock', 0);
+        for (i = 0; i < items.length; i++) {
+          spr = (i === items.length - 1) ? backSprite : baseBackSprite;
+          ctx.drawImage(spr, items[i].x, items[i].y);
         }
+      }
 
-        // Waste
-        items = getPileRenderedCards(layout, 'waste', 0);
-        var hideWasteTop = cardDrag && cardDrag.active && !options.outlineDragging && cardDrag.srcKind === 'waste';
-        var wasteDrawLen = hideWasteTop ? items.length - 1 : items.length;
-        for (i = 0; i < wasteDrawLen; i++) {
+      // Waste
+      items = getPileRenderedCards(layout, 'waste', 0);
+      var hideWasteTop = cardDrag && cardDrag.active && !options.outlineDragging && cardDrag.srcKind === 'waste';
+      var wasteDrawLen = hideWasteTop ? items.length - 1 : items.length;
+      for (i = 0; i < wasteDrawLen; i++) {
+        item = items[i];
+        ctx.drawImage(C.faces[cardSpriteIndex(item.card)], item.x, item.y);
+      }
+
+      // Foundations
+      for (f = 0; f < 4; f++) {
+        ctx.drawImage(C.getFoundation(), layout.found[f].x, layout.found[f].y);
+        items = getPileRenderedCards(layout, 'found', f);
+        var hideFoundTop = cardDrag && cardDrag.active && !options.outlineDragging &&
+          cardDrag.srcKind === 'found' && cardDrag.srcIndex === f;
+        var foundDrawLen = hideFoundTop ? items.length - 1 : items.length;
+        for (i = 0; i < foundDrawLen; i++) {
           item = items[i];
-          fCtx.drawImage(C.faces[cardSpriteIndex(item.card)], item.x, item.y);
+          var fInv = isTargetHighlighted('found', f, i, foundDrawLen);
+          spr = fInv ? C.inverted[cardSpriteIndex(item.card)] : C.faces[cardSpriteIndex(item.card)];
+          ctx.drawImage(spr, item.x, item.y);
         }
+      }
 
-        // Foundations
-        for (f = 0; f < 4; f++) {
-          fCtx.drawImage(C.getFoundation(), layout.found[f].x, layout.found[f].y);
-          items = getPileRenderedCards(layout, 'found', f);
-          var hideFoundTop = cardDrag && cardDrag.active && !options.outlineDragging &&
-            cardDrag.srcKind === 'found' && cardDrag.srcIndex === f;
-          var foundDrawLen = hideFoundTop ? items.length - 1 : items.length;
-          for (i = 0; i < foundDrawLen; i++) {
-            item = items[i];
-            var fInv = isTargetHighlighted('found', f, i, foundDrawLen);
-            spr = fInv ? C.inverted[cardSpriteIndex(item.card)] : C.faces[cardSpriteIndex(item.card)];
-            fCtx.drawImage(spr, item.x, item.y);
-          }
+      // Tableau
+      for (t = 0; t < 7; t++) {
+        items = getPileRenderedCards(layout, 'tab', t);
+        var tabDrawLen = items.length;
+        if (cardDrag && cardDrag.active && !options.outlineDragging &&
+            cardDrag.srcKind === 'tab' && cardDrag.srcIndex === t) {
+          tabDrawLen = cardDrag.srcCardIdx;
         }
-
-        // Tableau
-        for (t = 0; t < 7; t++) {
-          items = getPileRenderedCards(layout, 'tab', t);
-          var tabDrawLen = items.length;
-          if (cardDrag && cardDrag.active && !options.outlineDragging &&
-              cardDrag.srcKind === 'tab' && cardDrag.srcIndex === t) {
-            tabDrawLen = cardDrag.srcCardIdx;
-          }
-          for (i = 0; i < tabDrawLen; i++) {
-            item = items[i];
-            if (!item.card.up) {
-              fCtx.drawImage(baseBackSprite, item.x, item.y);
-            } else {
-              var tInv = isTargetHighlighted('tab', t, i, tabDrawLen);
-              spr = tInv ? C.inverted[cardSpriteIndex(item.card)] : C.faces[cardSpriteIndex(item.card)];
-              fCtx.drawImage(spr, item.x, item.y);
-            }
-          }
-        }
-
-        // Keyboard focus cursor
-        if (isActive && kbCursor.active && !cardDrag && !window.USER.hasOpenMenu() && !window.USER.hasModal()) {
-          var kr = getKeyboardCursorRect(layout);
-          if (kr) {
-            fCtx.save();
-            fCtx.globalCompositeOperation = 'difference';
-            G.drawDottedFocus(fCtx, kr.x + 3, kr.y + 3, CW - 6, CH - 6, '#ffffff');
-            fCtx.restore();
-          }
-        }
-
-        // Dragged Card(s)
-        if (cardDrag && cardDrag.active) {
-          var dx = cardDrag.x | 0;
-          var dy = cardDrag.y | 0;
-          var nCards = cardDrag.cards.length;
-          if (options.outlineDragging) {
-            var totalDragH = CH + (nCards - 1) * 15;
-            fCtx.save();
-            fCtx.globalCompositeOperation = 'difference';
-            fCtx.fillStyle = '#ffffff';
-            fCtx.fillRect(dx, dy, CW, 1);
-            fCtx.fillRect(dx, dy + totalDragH - 1, CW, 1);
-            fCtx.fillRect(dx, dy + 1, 1, totalDragH - 2);
-            fCtx.fillRect(dx + CW - 1, dy + 1, 1, totalDragH - 2);
-            for (i = 1; i < nCards; i++) {
-              fCtx.fillRect(dx + 1, dy + i * 15, CW - 2, 1);
-            }
-            fCtx.restore();
+        for (i = 0; i < tabDrawLen; i++) {
+          item = items[i];
+          if (!item.card.up) {
+            ctx.drawImage(baseBackSprite, item.x, item.y);
           } else {
-            for (i = 0; i < nCards; i++) {
-              fCtx.drawImage(C.faces[cardSpriteIndex(cardDrag.cards[i])], dx, dy + i * 15);
-            }
+            var tInv = isTargetHighlighted('tab', t, i, tabDrawLen);
+            spr = tInv ? C.inverted[cardSpriteIndex(item.card)] : C.faces[cardSpriteIndex(item.card)];
+            ctx.drawImage(spr, item.x, item.y);
+          }
+        }
+      }
+
+      // Keyboard focus cursor
+      if (isActive && kbCursor.active && !cardDrag && !window.USER.hasOpenMenu() && !window.USER.hasModal()) {
+        var kr = getKeyboardCursorRect(layout);
+        if (kr) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'difference';
+          G.drawDottedFocus(ctx, kr.x + 3, kr.y + 3, CW - 6, CH - 6, '#ffffff');
+          ctx.restore();
+        }
+      }
+
+      // Dragged Card(s)
+      if (cardDrag && cardDrag.active) {
+        var dx = cardDrag.x | 0;
+        var dy = cardDrag.y | 0;
+        var nCards = cardDrag.cards.length;
+        if (options.outlineDragging) {
+          var totalDragH = CH + (nCards - 1) * 15;
+          ctx.save();
+          ctx.globalCompositeOperation = 'difference';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(dx, dy, CW, 1);
+          ctx.fillRect(dx, dy + totalDragH - 1, CW, 1);
+          ctx.fillRect(dx, dy + 1, 1, totalDragH - 2);
+          ctx.fillRect(dx + CW - 1, dy + 1, 1, totalDragH - 2);
+          for (i = 1; i < nCards; i++) {
+            ctx.fillRect(dx + 1, dy + i * 15, CW - 2, 1);
+          }
+          ctx.restore();
+        } else {
+          for (i = 0; i < nCards; i++) {
+            ctx.drawImage(C.faces[cardSpriteIndex(cardDrag.cards[i])], dx, dy + i * 15);
           }
         }
       }
     }
 
-    // 1. Felt Table (2x when Zoom 2x is active)
-    if (subs.zoom === 2 && window.USER.drawZoomedRect) {
-      window.USER.drawZoomedRect(ctx, subs.rawFeltRect, paintFelt);
-    } else {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(subs.rawFeltRect.x, subs.rawFeltRect.y, subs.rawFeltRect.w, subs.rawFeltRect.h);
-      ctx.clip();
-      paintFelt(ctx, subs.feltRect);
-      ctx.restore();
-    }
+    ctx.restore();
 
-    // 2. Status Bar (always 1x Windows 3.11 chrome)
+    // 2. Status Bar
     if (subs.statusRect) {
       var sr = subs.statusRect;
       ctx.fillStyle = G.COLORS.black;
@@ -1615,11 +1590,9 @@
 
   function onPointerDown(win, localPt, screenPt, button, modifiers, isTouch) {
     kbCursor.active = false;
+    var px = screenPt.x;
+    var py = screenPt.y;
     var subs = getSubRects(lastClientRect);
-    if (!window.USER.ptInRect(screenPt.x, screenPt.y, subs.rawFeltRect)) return;
-    var fp = toFeltPoint(screenPt);
-    var px = fp.x;
-    var py = fp.y;
 
     if (button === 2) {
       if (window.USER.ptInRect(px, py, subs.feltRect)) {
@@ -1738,9 +1711,8 @@
 
   function onPointerMove(win, localPt, screenPt) {
     if (!cardDrag) return;
-    var fp = toFeltPoint(screenPt);
-    var px = fp.x;
-    var py = fp.y;
+    var px = screenPt.x;
+    var py = screenPt.y;
     if (!cardDrag.active) {
       if (Math.abs(px - cardDrag.startMX) > 3 || Math.abs(py - cardDrag.startMY) > 3) {
         cardDrag.active = true;
@@ -2023,7 +1995,6 @@
       h: DEFAULT_WIN_H,
       minW: MIN_WIN_W,
       minH: MIN_WIN_H,
-      handlesOwnZoom: true,
       resizable: true,
       maximizable: true,
       minimizable: true,

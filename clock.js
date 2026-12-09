@@ -890,10 +890,10 @@
     requestRedraw();
   }
 
-  function onPointerDown(win, localPt, screenPt, button, modifiers, isTouch, rawScreenPt) {
+  function onPointerDown(win, localPt, screenPt, button) {
     if (button !== 0) return;
-    var rx = rawScreenPt ? rawScreenPt.x : screenPt.x;
-    var ry = rawScreenPt ? rawScreenPt.y : screenPt.y;
+    var rx = screenPt.x;
+    var ry = screenPt.y;
     var now = Date.now();
     if (now - lastTapTime < 380 && Math.abs(rx - lastTapX) < 18 && Math.abs(ry - lastTapY) < 18) {
       lastTapTime = 0;
