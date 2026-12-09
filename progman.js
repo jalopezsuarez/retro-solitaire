@@ -220,8 +220,9 @@
         iconY: -1,
         selectedIdx: 0,
         items: [
-          { title: 'Solitaire', cmd: 'SOL.EXE', iconKey: 'sol', runMin: false, x: 14, y: 8 },
-          { title: 'Minesweeper', cmd: 'WINMINE.EXE', iconKey: 'winmine', runMin: false, x: 96, y: 8 }
+          { title: 'Solitaire', cmd: 'SOL.EXE', iconKey: 'sol', runMin: false, x: 12, y: 8 },
+          { title: 'Minesweeper', cmd: 'WINMINE.EXE', iconKey: 'winmine', runMin: false, x: 90, y: 8 },
+          { title: 'Bang! Bang!', cmd: 'BANGBANG.EXE', iconKey: 'bangbang', runMin: false, x: 168, y: 8 }
         ]
       }
     ];
@@ -295,6 +296,7 @@
     try {
       var payload = {
         v: 1,
+        hasBangBang: true,
         options: options,
         activeGroupId: activeGroupId,
         groups: groups
@@ -319,6 +321,21 @@
     }
   }
 
+  function migrateBangBangItem(parsed) {
+    if (parsed && parsed.hasBangBang) return;
+    for (var i = 0; i < groups.length; i++) {
+      var items = groups[i].items || [];
+      for (var k = 0; k < items.length; k++) {
+        if (/bangbang/i.test(items[k].cmd || '')) return;
+      }
+    }
+    var gamesGrp = findGroup('games') || groups[groups.length - 1];
+    if (gamesGrp && Array.isArray(gamesGrp.items)) {
+      gamesGrp.items.push({ title: 'Bang! Bang!', cmd: 'BANGBANG.EXE', iconKey: 'bangbang', runMin: false, x: 168, y: 8 });
+      if (options.autoArrange) arrangeGroupItems(gamesGrp, gamesGrp.w - 8);
+    }
+  }
+
   function loadState() {
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
@@ -334,6 +351,7 @@
       }
       groups = parsed.groups;
       dropRetiredItems();
+      migrateBangBangItem(parsed);
       activeGroupId = parsed.activeGroupId || groups[groups.length - 1].id;
       if (!findGroup(activeGroupId)) {
         activeGroupId = groups[groups.length - 1].id;
@@ -345,7 +363,7 @@
   }
 
   // =========================================================================
-  // 1. COMMAND EXECUTION (LAUNCHING SOL.EXE, WINMINE.EXE, ETC.)
+  // 1. COMMAND EXECUTION (LAUNCHING SOL.EXE, WINMINE.EXE, BANGBANG.EXE, ETC.)
   // =========================================================================
 
   function executeCommandLine(rawCmd, runMin) {
@@ -360,6 +378,9 @@
       launchedApp = true;
     } else if (first === 'winmine' || first === 'winmine.exe' || first === 'minesweeper') {
       window.USER.launchApp('winmine', !!runMin);
+      launchedApp = true;
+    } else if (first === 'bangbang' || first === 'bangbang.exe') {
+      window.USER.launchApp('bangbang', !!runMin);
       launchedApp = true;
     } else if (first === 'notepad' || first === 'notepad.exe') {
       if (arg && window.NOTEPAD && window.NOTEPAD.openFile && !runMin) {
@@ -410,6 +431,8 @@
       if (window.SOL && window.SOL.openHelp) window.SOL.openHelp('contents');
     } else if (first === 'winmine.hlp') {
       if (window.WINMINE && window.WINMINE.openHelp) window.WINMINE.openHelp('contents');
+    } else if (first === 'bangbang.hlp') {
+      if (window.BANGBANG && window.BANGBANG.openHelp) window.BANGBANG.openHelp('contents');
     } else if (first === 'notepad.hlp') {
       if (window.NOTEPAD && window.NOTEPAD.openHelp) window.NOTEPAD.openHelp('contents');
     } else if (first === 'calc.hlp') {
@@ -426,7 +449,7 @@
         lines: [
           'Cannot find file ' + trimmed.toUpperCase() + ' (or one of its',
           'components). Check to ensure the path and',
-          'filename are correct (SOL, WINMINE, NOTEPAD, CALC, PBRUSH, CLOCK).'
+          'filename are correct (SOL, WINMINE, BANGBANG, NOTEPAD, CALC, PBRUSH, CLOCK).'
         ],
         buttons: [{ id: 'ok', label: 'OK' }]
       });
@@ -898,7 +921,7 @@
     var isNew = itemIdx < 0;
     var cur = isNew ? { title: 'Minesweeper', cmd: 'WINMINE.EXE', iconKey: 'winmine', runMin: false } : group.items[itemIdx];
     var iconOrder = [
-      'sol', 'winmine', 'notepad', 'calc', 'progman', 'pmitem', 'windows',
+      'sol', 'winmine', 'bangbang', 'notepad', 'calc', 'progman', 'pmitem', 'windows',
       'winfile', 'control', 'printman', 'clipbrd', 'winsetup', 'wintutor', 'readme',
       'write', 'pbrush', 'terminal', 'recorder', 'cardfile', 'clock',
       'packager', 'charmap', 'mplayer', 'soundrec', 'winhelp'

@@ -26,6 +26,7 @@
       '  - Program Manager (PROGMAN.EXE)',
       '  - Solitaire       (SOL.EXE)',
       '  - Minesweeper     (WINMINE.EXE)',
+      '  - Bang! Bang!     (BANGBANG.EXE)',
       '  - Notepad         (NOTEPAD.EXE)',
       '  - Calculator      (CALC.EXE)',
       '  - Paintbrush      (PBRUSH.EXE)',

@@ -337,8 +337,7 @@
 
   function bringToFront(w) {
     var idx = windows.indexOf(w);
-    if (idx === -1) return;
-    windows.splice(idx, 1);
+    if (idx !== -1) windows.splice(idx, 1);
     if (w.alwaysOnTop) {
       windows.push(w);
       return;
@@ -1988,7 +1987,8 @@
 
     if (modal) {
       if (modal.getCursor) {
-        canvas.style.cursor = modal.getCursor(px, py) || G.cursors.arrow;
+        var mpt = toModalLogicalPt(modal, px, py);
+        canvas.style.cursor = modal.getCursor(mpt.x, mpt.y) || G.cursors.arrow;
       } else {
         canvas.style.cursor = G.cursors.arrow;
       }
@@ -2022,25 +2022,27 @@
     if (!modal || !modal._client) return;
     if (button === 2) return;
     var c = modal._client;
+    var S = modalScale(modal);
+    var lpt = toModalLogicalPt(modal, px, py);
 
-    if (ptInRect(px, py, c.sysRect)) {
+    if (ptInRect(lpt.x, lpt.y, c.sysRect)) {
       modal.sysPressed = true;
       requestRedraw();
       return;
     }
-    if (ptInRect(px, py, c.titleRect)) {
+    if (ptInRect(lpt.x, lpt.y, c.titleRect)) {
       modal.dragging = {
         startMX: px,
         startMY: py,
         origX: modal.x,
         origY: modal.y,
-        curRect: { x: modal.x, y: modal.y, w: modal.w, h: modal.h }
+        curRect: { x: modal.x, y: modal.y, w: modal.w * S, h: modal.h * S }
       };
       requestRedraw();
       return;
     }
     if (modal.onDown) {
-      modal.onDown(px, py, button);
+      modal.onDown(lpt.x, lpt.y, button);
     }
     syncSoftKeyboard(false, px, py);
   }
@@ -2048,14 +2050,18 @@
   function handleModalPointerMove(px, py) {
     if (!modal) return;
     if (modal.dragging) {
+      var S = modalScale(modal);
+      var mw = modal.w * S;
+      var mh = modal.h * S;
       var nx = modal.dragging.origX + (px - modal.dragging.startMX);
       var ny = modal.dragging.origY + (py - modal.dragging.startMY);
-      nx = Math.max(0, Math.min(deskW - modal.w, nx));
-      ny = Math.max(0, Math.min(deskH - modal.h, ny));
-      modal.dragging.curRect = { x: nx, y: ny, w: modal.w, h: modal.h };
+      nx = Math.max(0, Math.min(deskW - mw, nx));
+      ny = Math.max(0, Math.min(deskH - mh, ny));
+      modal.dragging.curRect = { x: nx, y: ny, w: mw, h: mh };
       requestRedraw();
     } else if (modal.onMove) {
-      modal.onMove(px, py);
+      var lpt = toModalLogicalPt(modal, px, py);
+      modal.onMove(lpt.x, lpt.y);
     }
     updateMouseCursor(px, py);
   }
@@ -2069,9 +2075,10 @@
       requestRedraw();
       return;
     }
+    var lpt = toModalLogicalPt(modal, px, py);
     if (modal.sysPressed) {
       modal.sysPressed = false;
-      if (modal._client && ptInRect(px, py, modal._client.sysRect)) {
+      if (modal._client && ptInRect(lpt.x, lpt.y, modal._client.sysRect)) {
         if (modal.onCancel) modal.onCancel();
         else closeModal();
       }
@@ -2079,7 +2086,7 @@
       return;
     }
     if (modal.onUp) {
-      modal.onUp(px, py, button);
+      modal.onUp(lpt.x, lpt.y, button);
     }
   }
 
@@ -2158,7 +2165,19 @@
         }
         for (var t = 0; t < mp.menuTabs.length; t++) {
           if (ptInRect(px, py, mp.menuTabs[t].rect)) {
-            var tid = mp.menuTabs[t].id;
+            var mTab = mp.menuTabs[t];
+            if (mTab.enabled === false) {
+              openMenu = null;
+              hoverMenuIndex = -1;
+              menuBarDrag = false;
+              requestRedraw();
+              return;
+            }
+            if (mTab.isCommand) {
+              dispatchMenuCommand(menuOwner.id, mTab.id);
+              return;
+            }
+            var tid = mTab.id;
             openMenu = openMenu.menuId === tid ? null : { winId: menuOwner.id, menuId: tid };
             hoverMenuIndex = -1;
             requestRedraw();
@@ -2293,7 +2312,16 @@
       // Menu Bar Tabs
       for (var m = 0; m < parts.menuTabs.length; m++) {
         if (ptInRect(px, py, parts.menuTabs[m].rect)) {
-          openMenu = { winId: hitWin.id, menuId: parts.menuTabs[m].id };
+          var hitTab = parts.menuTabs[m];
+          if (hitTab.enabled === false) {
+            requestRedraw();
+            return;
+          }
+          if (hitTab.isCommand) {
+            dispatchMenuCommand(hitWin.id, hitTab.id);
+            return;
+          }
+          openMenu = { winId: hitWin.id, menuId: hitTab.id };
           hoverMenuIndex = -1;
           menuBarDrag = true;
           requestRedraw();
@@ -2394,7 +2422,8 @@
           openMenu = { winId: mw.id, menuId: 'mdi_sys' }; hoverMenuIndex = -1; requestRedraw();
         } else {
           for (var t = 0; t < mp.menuTabs.length; t++) {
-            if (ptInRect(px, py, mp.menuTabs[t].rect) && openMenu.menuId !== mp.menuTabs[t].id) {
+            if (!mp.menuTabs[t].isCommand && mp.menuTabs[t].enabled !== false &&
+                ptInRect(px, py, mp.menuTabs[t].rect) && openMenu.menuId !== mp.menuTabs[t].id) {
               openMenu = { winId: mw.id, menuId: mp.menuTabs[t].id };
               hoverMenuIndex = -1;
               requestRedraw();
@@ -2665,7 +2694,9 @@
             order.push('mdi_sys');
           }
           var mTabs = mw.getMenus(mw);
-          for (var t = 0; t < mTabs.length; t++) order.push(mTabs[t].id);
+          for (var t = 0; t < mTabs.length; t++) {
+            if (!mTabs[t].isCommand && mTabs[t].enabled !== false) order.push(mTabs[t].id);
+          }
           var curIdx = order.indexOf(openMenu.menuId);
           if (curIdx !== -1) {
             var nextId = order[(curIdx + (code === 39 ? 1 : order.length - 1)) % order.length];
@@ -2743,13 +2774,18 @@
       return;
     }
 
-    // Alt+<Mnemonic> -> Open active window top-level menu
+    // Alt+<Mnemonic> -> Open active window top-level menu (or fire top-level command item like &Aim!)
     if (e.altKey && !e.ctrlKey && !e.shiftKey && key && key.length === 1) {
       var mLow = key.toLowerCase();
       var tabs = activeWin.getMenus(activeWin);
       for (var ti = 0; ti < tabs.length; ti++) {
         if (window.GDI.stripMnemonic(tabs[ti].label).mnemonicChar === mLow) {
           e.preventDefault();
+          if (tabs[ti].enabled === false) return;
+          if (tabs[ti].isCommand) {
+            dispatchMenuCommand(activeWin.id, tabs[ti].id);
+            return;
+          }
           openMenu = { winId: activeWin.id, menuId: tabs[ti].id };
           hoverMenuIndex = 0;
           requestRedraw();
@@ -3103,6 +3139,7 @@
   }
 
   function applyInitialDefaultDesktopLayout() {
+    var allRegs = windows.slice();
     var pm = windowMap.progman;
     var sol = windowMap.sol;
     var mine = windowMap.winmine;
@@ -3142,6 +3179,14 @@
 
     // Place minimized Notepad, Calculator, Paintbrush & live Clock icons cleanly at the bottom-left
     windows = [];
+    for (var r = 0; r < allRegs.length; r++) {
+      var rw = allRegs[r];
+      if (rw !== pm && rw !== sol && rw !== mine && rw !== np && rw !== cl && rw !== pb && rw !== ck) {
+        rw.closed = true;
+        rw.minimized = false;
+        windows.push(rw);
+      }
+    }
     var minApps = [np, cl, pb, ck];
     for (var mi = 0; mi < minApps.length; mi++) {
       var ma = minApps[mi];
@@ -3190,6 +3235,7 @@
       if (window.PROGMAN && window.PROGMAN.init) window.PROGMAN.init();
       if (window.SOL && window.SOL.init) window.SOL.init();
       if (window.WINMINE && window.WINMINE.init) window.WINMINE.init();
+      if (window.BANGBANG && window.BANGBANG.init) window.BANGBANG.init();
       if (window.NOTEPAD && window.NOTEPAD.init) window.NOTEPAD.init();
       if (window.CALC && window.CALC.init) window.CALC.init();
       if (window.PBRUSH && window.PBRUSH.init) window.PBRUSH.init();
