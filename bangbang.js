@@ -50,8 +50,16 @@
     wind: true,
     divots: true,
     onePlayer: false,
-    sound: false,
-    zoom: false      // Zoom 2x: pixel-doubles client area (1024x820) + FireControl dialog
+    vsComputer: true, // Play GREEN (human) vs RED (computer AI)
+    cpuLevel: 1,      // 0=Novice, 1=Skilled, 2=Ace
+    sound: false
+  };
+
+  var cpuMemory = {
+    baseAngle: 56,
+    shots: 0,
+    errAngle: 0,
+    errVel: 0
   };
 
   var game = {
@@ -73,7 +81,7 @@
 
   // Active shot animation state machine
   var anim = {
-    phase: 'idle',   // 'idle' | 'muzzle' | 'flight' | 'settle' | 'impact' | 'kaboom'
+    phase: 'idle',   // 'idle' | 'cpu_aim' | 'muzzle' | 'flight' | 'settle' | 'impact' | 'kaboom'
     timerMs: 0,
     stepAcc: 0,
     shooter: 0,
@@ -101,6 +109,7 @@
         'the right elevation Angle and muzzle Velocity!',
         '',
         { label: 'Aiming and Firing Your Cannon', link: 'aiming' },
+        { label: 'Playing Against the Computer (CPU)', link: 'cpu' },
         { label: 'Wind, Mountains & Divots', link: 'physics' },
         { label: 'Configuring Bang! Bang!', link: 'configure' },
         { label: 'Saving and Recalling Games (.SAV)', link: 'files' },
@@ -113,6 +122,7 @@
         'Choose a topic below:',
         '',
         { label: 'Aiming and Firing Your Cannon', link: 'aiming' },
+        { label: 'Playing Against the Computer (CPU)', link: 'cpu' },
         { label: 'Wind, Mountains & Divots', link: 'physics' },
         { label: 'Hit Accuracy & 1 Player Practice', link: 'configure' },
         { label: 'Saving and Recalling Games (.SAV)', link: 'files' },
@@ -129,6 +139,21 @@
         '3. Select 0.1, 1, or 10 to choose the step size',
         '   added or subtracted by the + and - buttons.',
         '4. Click Fire! (or press Enter) to shoot!',
+        '',
+        { label: 'Back to Bang! Bang! Help Index', link: 'contents' }
+      ]
+    },
+    cpu: {
+      heading: 'Playing Against the Computer (CPU)',
+      rows: [
+        '- Check Game -> vs. Computer (or configure it in',
+        '  Game -> Configure...) to command the GREEN',
+        '  cannon against the computer\'s RED cannon.',
+        '- Skill levels in Configure:',
+        '  * Novice: Wide ranging shots, great for learning.',
+        '  * Skilled: Brackets your cannon over 2-4 turns.',
+        '  * Ace: Veteran artilleryman; dials in fast!',
+        '- Uncheck vs. Computer for classic 2-player mode.',
         '',
         { label: 'Back to Bang! Bang! Help Index', link: 'contents' }
       ]
@@ -155,7 +180,8 @@
         '  (8 px), or Coarse (16 px, easiest).',
         '- Wind: Enable random wind (-50 to +50 km/h).',
         '- Divots: Carve craters on terrain impacts.',
-        '- 1 Player: Practice firing without switching.',
+        '- 1 Player: Solo target practice without turns.',
+        '- vs. Computer: Face Novice, Skilled, or Ace AI.',
         '- Help -> Zoom 2x: Pixel-double the battlefield',
         '  and the Cannon Fire Control panel.',
         '',
@@ -371,7 +397,9 @@
         accuracy: settings.accuracy,
         wind: settings.wind,
         divots: settings.divots,
-        onePlayer: settings.onePlayer
+        onePlayer: settings.onePlayer,
+        vsComputer: settings.vsComputer,
+        cpuLevel: settings.cpuLevel
       }
     };
   }
@@ -416,8 +444,13 @@
       if (typeof snap.config.wind === 'boolean') settings.wind = snap.config.wind;
       if (typeof snap.config.divots === 'boolean') settings.divots = snap.config.divots;
       if (typeof snap.config.onePlayer === 'boolean') settings.onePlayer = snap.config.onePlayer;
+      if (typeof snap.config.vsComputer === 'boolean') settings.vsComputer = snap.config.vsComputer;
+      if (snap.config.cpuLevel === 0 || snap.config.cpuLevel === 1 || snap.config.cpuLevel === 2) {
+        settings.cpuLevel = snap.config.cpuLevel;
+      }
     }
 
+    resetCpuMemory();
     anim.phase = 'idle';
     return true;
   }
@@ -454,8 +487,9 @@
           wind: settings.wind,
           divots: settings.divots,
           onePlayer: settings.onePlayer,
-          sound: settings.sound,
-          zoom: settings.zoom
+          vsComputer: settings.vsComputer,
+          cpuLevel: settings.cpuLevel,
+          sound: settings.sound
         },
         inProgress: game.inProgress,
         lastSaveName: game.lastSaveName,
@@ -479,8 +513,14 @@
         settings.wind = data.settings.wind !== false;
         settings.divots = data.settings.divots !== false;
         settings.onePlayer = !!data.settings.onePlayer;
+        settings.vsComputer = (typeof data.settings.vsComputer === 'boolean')
+          ? data.settings.vsComputer
+          : !settings.onePlayer;
+        if (settings.onePlayer) settings.vsComputer = false;
+        if (data.settings.cpuLevel === 0 || data.settings.cpuLevel === 1 || data.settings.cpuLevel === 2) {
+          settings.cpuLevel = data.settings.cpuLevel;
+        }
         settings.sound = !!data.settings.sound;
-        settings.zoom = !!data.settings.zoom;
       }
       game.lastSaveName = typeof data.lastSaveName === 'string' ? data.lastSaveName : '';
 
@@ -498,8 +538,146 @@
   }
 
   // =========================================================================
-  // 3. TERRAIN GENERATOR & BALLISTICS ENGINE (EXACT BANGBANG.EXE FORMULAS)
+  // 3. TERRAIN GENERATOR, BALLISTICS ENGINE & COMPUTER OPPONENT AI
   // =========================================================================
+
+  function isCpuTurn() {
+    return !!(game.inProgress && settings.vsComputer && !settings.onePlayer && game.curPlayer === 1);
+  }
+
+  function resetCpuMemory() {
+    var lvl = settings.cpuLevel;
+    var signV = Math.random() < 0.5 ? -1 : 1;
+    var signA = Math.random() < 0.5 ? -1 : 1;
+    var initVelSpan = lvl === 0 ? (45 + Math.random() * 42) : (lvl === 1 ? (22 + Math.random() * 26) : (8 + Math.random() * 13));
+    var initAngSpan = lvl === 0 ? (2.5 + Math.random() * 3.5) : (lvl === 1 ? (1.0 + Math.random() * 2.0) : (0.2 + Math.random() * 0.8));
+
+    cpuMemory.baseAngle = 48 + randInt(25); // 48..72 deg preferred arc for this battle
+    cpuMemory.shots = 0;
+    cpuMemory.errVel = signV * initVelSpan;
+    cpuMemory.errAngle = signA * initAngSpan;
+  }
+
+  function simulateShot(shooterIdx, angleVal, velocityVal) {
+    var shooter = game.cannons[shooterIdx];
+    var dir = shooterIdx === 0 ? 1 : -1;
+    var rad = (angleVal * Math.PI) / 180;
+    var speed = velocityVal * 0.01;
+    var bx = shooter.muzzleX;
+    var by = (PLAY_H - shooter.y) + 32;
+    var vx = dir * Math.cos(rad) * speed;
+    var vy = Math.sin(rad) * speed;
+    var windAccel = game.wind * 0.0001;
+
+    for (var step = 0; step < 3200; step++) {
+      by += vy;
+      vy -= 0.01;
+      bx += vx;
+
+      var rx = Math.round(bx);
+      var sy = PLAY_H - Math.round(by);
+      if (sy < game.minTerrainY || (dir * windAccel) >= 0) {
+        vx += windAccel;
+      }
+
+      if (by > 800.0) {
+        return { hitTerrain: false, x: bx, y: sy, oobAlt: true };
+      }
+      if (rx - 8 < 0 || rx + 8 > LOGICAL_W) {
+        return { hitTerrain: false, x: bx, y: sy, oobAlt: false };
+      }
+
+      var ix = Math.max(0, Math.min(LOGICAL_W - 1, rx));
+      if (sy >= game.terrainY[ix]) {
+        return { hitTerrain: true, x: bx, y: sy, oobAlt: false };
+      }
+    }
+    return { hitTerrain: false, x: bx, y: PLAY_H - Math.round(by), oobAlt: false };
+  }
+
+  function findIdealCpuSolution(preferredAngle) {
+    var target = game.cannons[0];
+    var hitRadius = ACCURACY_RADII[settings.accuracy] || 8;
+    var baseAngles = [preferredAngle, 58, 64, 50, 70, 44, 76, 38, 82, 32, 86, 26, 20];
+    var best = { angle: 55, vel: 220, dist: 99999 };
+
+    for (var ai = 0; ai < baseAngles.length; ai++) {
+      var ang = Math.max(15, Math.min(88, baseAngles[ai]));
+      var prevSim = null;
+      var prevV = 50;
+
+      for (var v = 50; v <= 896; v += 14) {
+        var sim = simulateShot(1, ang, v);
+        if (sim.oobAlt) {
+          break;
+        }
+        var dist = Math.abs(sim.x - target.x);
+        if (sim.hitTerrain && dist < best.dist) {
+          best = { angle: ang, vel: v, dist: dist };
+        }
+
+        if (prevSim && !prevSim.oobAlt && ((prevSim.x >= target.x && sim.x <= target.x) || (prevSim.x <= target.x && sim.x >= target.x))) {
+          var lo = prevV;
+          var hi = v;
+          var loRight = prevSim.x >= target.x;
+          for (var iter = 0; iter < 14; iter++) {
+            var mid = (lo + hi) * 0.5;
+            var mSim = simulateShot(1, ang, mid);
+            if (!mSim.oobAlt && mSim.hitTerrain) {
+              var mDist = Math.abs(mSim.x - target.x);
+              if (mDist < best.dist) {
+                best = { angle: ang, vel: mid, dist: mDist };
+              }
+            }
+            var midRight = !mSim.oobAlt && (mSim.x >= target.x);
+            if (midRight === loRight) {
+              lo = mid;
+            } else {
+              hi = mid;
+            }
+          }
+          if (best.dist <= Math.max(1.2, hitRadius * 0.35)) {
+            return best;
+          }
+        }
+        prevSim = sim;
+        prevV = v;
+      }
+    }
+    return best;
+  }
+
+  function chooseCpuShot() {
+    var lvl = settings.cpuLevel;
+    var target = game.cannons[0];
+    var hitRadius = ACCURACY_RADII[settings.accuracy] || 8;
+    var ideal = findIdealCpuSolution(cpuMemory.baseAngle);
+
+    if (cpuMemory.shots > 0) {
+      var shrink = lvl === 0
+        ? (0.55 + Math.random() * 0.24)
+        : (lvl === 1 ? (0.34 + Math.random() * 0.22) : (0.15 + Math.random() * 0.14));
+      var jitterV = (Math.random() - 0.5) * (lvl === 0 ? 22 : (lvl === 1 ? 8 : 2.4));
+      var jitterA = (Math.random() - 0.5) * (lvl === 0 ? 2.0 : (lvl === 1 ? 0.7 : 0.2));
+      cpuMemory.errVel = -cpuMemory.errVel * shrink + jitterV;
+      cpuMemory.errAngle = cpuMemory.errAngle * 0.38 + jitterA;
+    }
+
+    var chosenAngle = Math.max(5, Math.min(90, Math.round((ideal.angle + cpuMemory.errAngle) * 10) / 10));
+    var chosenVel = Math.max(50, Math.min(900, Math.round((ideal.vel + cpuMemory.errVel) * 10) / 10));
+
+    // Keep Novice & Skilled from scoring an accidental turn-1 snipe before the player gets a fair duel
+    if (cpuMemory.shots === 0 && lvl < 2) {
+      var firstSim = simulateShot(1, chosenAngle, chosenVel);
+      if (firstSim.hitTerrain && Math.abs(firstSim.x - target.x) <= hitRadius + 5) {
+        var nudge = cpuMemory.errVel >= 0 ? 20 : -20;
+        chosenVel = Math.max(50, Math.min(900, Math.round((chosenVel + nudge) * 10) / 10));
+      }
+    }
+
+    cpuMemory.shots++;
+    return { angle: chosenAngle, velocity: chosenVel };
+  }
 
   function recomputeMinTerrainY() {
     var minY = PLAY_H;
@@ -515,6 +693,7 @@
     game.inProgress = true;
     game.curPlayer = randInt(2);
     game.wind = settings.wind ? (randInt(101) - 50) : 0;
+    resetCpuMemory();
 
     var x1 = 78 + randInt(116);   // 78..193: end of left plateau
     var x2 = 318 + randInt(116);  // 318..433: start of right plateau
@@ -671,6 +850,23 @@
   function advanceShotAnimation(dtMs) {
     if (anim.phase === 'idle') return;
 
+    if (anim.phase === 'cpu_aim') {
+      if (!isCpuTurn()) {
+        anim.phase = 'idle';
+        requestRedraw();
+        return;
+      }
+      if (window.USER && (window.USER.hasModal() || window.USER.hasOpenMenu())) {
+        return;
+      }
+      anim.timerMs -= dtMs;
+      if (anim.timerMs <= 0) {
+        var cpuShot = chooseCpuShot();
+        startCannonShot(cpuShot.angle, cpuShot.velocity);
+      }
+      return;
+    }
+
     if (anim.phase === 'muzzle') {
       anim.timerMs -= dtMs;
       if (anim.timerMs <= 0) {
@@ -697,7 +893,7 @@
         anim.vy -= 0.01;
         anim.bx += anim.vx;
 
-        var rx = Math.round(anim.bx);
+        var rx = Math.round(bxRound(anim.bx));
         var sy = PLAY_H - Math.round(anim.by);
 
         // Authentic BANGBANG.EXE wind shielding: headwind only acts above the highest terrain peak,
@@ -772,6 +968,10 @@
     }
   }
 
+  function bxRound(v) {
+    return Math.round(v);
+  }
+
   // =========================================================================
   // 4. MODAL DIALOGS (FIRE CONTROL, CONFIGURE, END OF GAME, OPEN/SAVE, ABOUT)
   // =========================================================================
@@ -808,7 +1008,7 @@
   }
 
   function openFireControlModal(resumeState) {
-    if (!game.inProgress || anim.phase !== 'idle') return;
+    if (!game.inProgress || anim.phase !== 'idle' || isCpuTurn()) return;
     var G = window.GDI;
     var U = window.USER;
     var p = game.curPlayer;
@@ -1108,12 +1308,14 @@
       noCaption: true,
       borderColor: G.COLORS.teal,
       innerBorder: true,
-      w: 294,
-      h: 192,
+      w: 298,
+      h: 258,
       acc: settings.accuracy,
       wind: settings.wind,
       divots: settings.divots,
       onePlayer: settings.onePlayer,
+      vsComputer: settings.vsComputer && !settings.onePlayer,
+      cpuLevel: settings.cpuLevel,
       pressedBtn: null,
       draw: function (c, cl) {
         var heading = 'Bang! Bang! Configuration';
@@ -1123,42 +1325,64 @@
         c.fillStyle = G.COLORS.black;
         c.fillRect(cl.cx + 10, cl.cy + 25, cl.cw - 20, 3);
 
-        var g1 = { x: cl.cx + 10, y: cl.cy + 36, w: 148, h: 92 };
-        var g2 = { x: cl.cx + 168, y: cl.cy + 36, w: 106, h: 92 };
+        var g1 = { x: cl.cx + 10, y: cl.cy + 36, w: 150, h: 92 };
+        var g2 = { x: cl.cx + 168, y: cl.cy + 36, w: 110, h: 92 };
         G.drawGroupBox(c, g1.x, g1.y, g1.w, g1.h, 'Hit Accuracy', G.COLORS.white);
         G.drawGroupBox(c, g2.x, g2.y, g2.w, g2.h, 'Options', G.COLORS.white);
 
-        var rFine = { x: g1.x + 10, y: g1.y + 22, w: 128, h: 16 };
-        var rMed = { x: g1.x + 10, y: g1.y + 42, w: 128, h: 16 };
-        var rCoarse = { x: g1.x + 10, y: g1.y + 62, w: 128, h: 16 };
+        var rFine = { x: g1.x + 10, y: g1.y + 22, w: 130, h: 16 };
+        var rMed = { x: g1.x + 10, y: g1.y + 42, w: 130, h: 16 };
+        var rCoarse = { x: g1.x + 10, y: g1.y + 62, w: 130, h: 16 };
         G.drawRadioButton(c, rFine.x, rFine.y, '&Fine (Hardest)', this.acc === 0, false, false);
         G.drawRadioButton(c, rMed.x, rMed.y, '&Medium', this.acc === 1, false, false);
         G.drawRadioButton(c, rCoarse.x, rCoarse.y, 'Coarse (&Easiest)', this.acc === 2, false, false);
 
-        var cWind = { x: g2.x + 10, y: g2.y + 22, w: 88, h: 16 };
-        var cDivots = { x: g2.x + 10, y: g2.y + 42, w: 88, h: 16 };
-        var cOneP = { x: g2.x + 10, y: g2.y + 62, w: 88, h: 16 };
+        var cWind = { x: g2.x + 10, y: g2.y + 22, w: 92, h: 16 };
+        var cDivots = { x: g2.x + 10, y: g2.y + 42, w: 92, h: 16 };
+        var cOneP = { x: g2.x + 10, y: g2.y + 62, w: 92, h: 16 };
         G.drawCheckBox(c, cWind.x, cWind.y, '&Wind', this.wind, false, false);
         G.drawCheckBox(c, cDivots.x, cDivots.y, '&Divots', this.divots, false, false);
         G.drawCheckBox(c, cOneP.x, cOneP.y, '1 &Player', this.onePlayer, false, false);
 
-        var okRect = { x: cl.cx + 46, y: cl.cy + cl.ch - 36, w: 80, h: 25 };
-        var canRect = { x: cl.cx + 156, y: cl.cy + cl.ch - 36, w: 80, h: 25 };
+        var g3 = { x: cl.cx + 10, y: cl.cy + 134, w: 268, h: 68 };
+        G.drawGroupBox(c, g3.x, g3.y, g3.w, g3.h, 'Computer Opponent (RED)', G.COLORS.white);
+
+        var cVsCpu = { x: g3.x + 10, y: g3.y + 20, w: 140, h: 16 };
+        G.drawCheckBox(c, cVsCpu.x, cVsCpu.y, '&vs. Computer', this.vsComputer, false, false);
+
+        var cpuDis = !this.vsComputer;
+        var rNovice = { x: g3.x + 10, y: g3.y + 42, w: 76, h: 16 };
+        var rSkilled = { x: g3.x + 98, y: g3.y + 42, w: 80, h: 16 };
+        var rAce = { x: g3.x + 188, y: g3.y + 42, w: 68, h: 16 };
+        G.drawRadioButton(c, rNovice.x, rNovice.y, '&Novice', this.cpuLevel === 0, false, cpuDis);
+        G.drawRadioButton(c, rSkilled.x, rSkilled.y, '&Skilled', this.cpuLevel === 1, false, cpuDis);
+        G.drawRadioButton(c, rAce.x, rAce.y, '&Ace', this.cpuLevel === 2, false, cpuDis);
+
+        var okRect = { x: cl.cx + 48, y: cl.cy + cl.ch - 36, w: 80, h: 25 };
+        var canRect = { x: cl.cx + 160, y: cl.cy + cl.ch - 36, w: 80, h: 25 };
         G.drawPushButton(c, okRect.x, okRect.y, okRect.w, okRect.h, '&OK', true, this.pressedBtn === 'ok', true, false);
         G.drawPushButton(c, canRect.x, canRect.y, canRect.w, canRect.h, '&Cancel', false, this.pressedBtn === 'cancel', false, false);
 
         this._L = {
           radios: [rFine, rMed, rCoarse],
           cWind: cWind, cDivots: cDivots, cOneP: cOneP,
+          cVsCpu: cVsCpu,
+          cpuRadios: [rNovice, rSkilled, rAce],
           okRect: okRect, canRect: canRect
         };
       },
       commit: function () {
         var prevWind = settings.wind;
+        var prevLevel = settings.cpuLevel;
         settings.accuracy = this.acc;
         settings.wind = this.wind;
         settings.divots = this.divots;
         settings.onePlayer = this.onePlayer;
+        settings.vsComputer = this.vsComputer && !this.onePlayer;
+        settings.cpuLevel = this.cpuLevel;
+        if (prevLevel !== settings.cpuLevel) {
+          resetCpuMemory();
+        }
         if (!settings.wind) {
           game.wind = 0;
         } else if (!prevWind && game.wind === 0 && game.inProgress) {
@@ -1171,7 +1395,8 @@
       onDown: function (px, py) {
         var L = this._L;
         if (!L) return;
-        for (var i = 0; i < L.radios.length; i++) {
+        var i;
+        for (i = 0; i < L.radios.length; i++) {
           if (U.ptInRect(px, py, L.radios[i])) {
             this.acc = i;
             requestRedraw();
@@ -1180,7 +1405,27 @@
         }
         if (U.ptInRect(px, py, L.cWind)) { this.wind = !this.wind; requestRedraw(); return; }
         if (U.ptInRect(px, py, L.cDivots)) { this.divots = !this.divots; requestRedraw(); return; }
-        if (U.ptInRect(px, py, L.cOneP)) { this.onePlayer = !this.onePlayer; requestRedraw(); return; }
+        if (U.ptInRect(px, py, L.cOneP)) {
+          this.onePlayer = !this.onePlayer;
+          if (this.onePlayer) this.vsComputer = false;
+          requestRedraw();
+          return;
+        }
+        if (U.ptInRect(px, py, L.cVsCpu)) {
+          this.vsComputer = !this.vsComputer;
+          if (this.vsComputer) this.onePlayer = false;
+          requestRedraw();
+          return;
+        }
+        if (this.vsComputer) {
+          for (i = 0; i < L.cpuRadios.length; i++) {
+            if (U.ptInRect(px, py, L.cpuRadios[i])) {
+              this.cpuLevel = i;
+              requestRedraw();
+              return;
+            }
+          }
+        }
         if (U.ptInRect(px, py, L.okRect)) { this.pressedBtn = 'ok'; requestRedraw(); return; }
         if (U.ptInRect(px, py, L.canRect)) { this.pressedBtn = 'cancel'; requestRedraw(); return; }
       },
@@ -1201,7 +1446,21 @@
         else if (low === 'e') { e.preventDefault(); this.acc = 2; requestRedraw(); }
         else if (low === 'w') { e.preventDefault(); this.wind = !this.wind; requestRedraw(); }
         else if (low === 'd') { e.preventDefault(); this.divots = !this.divots; requestRedraw(); }
-        else if (low === 'p') { e.preventDefault(); this.onePlayer = !this.onePlayer; requestRedraw(); }
+        else if (low === 'p') {
+          e.preventDefault();
+          this.onePlayer = !this.onePlayer;
+          if (this.onePlayer) this.vsComputer = false;
+          requestRedraw();
+        }
+        else if (low === 'v') {
+          e.preventDefault();
+          this.vsComputer = !this.vsComputer;
+          if (this.vsComputer) this.onePlayer = false;
+          requestRedraw();
+        }
+        else if (low === 'n' && this.vsComputer) { e.preventDefault(); this.cpuLevel = 0; requestRedraw(); }
+        else if (low === 's' && this.vsComputer) { e.preventDefault(); this.cpuLevel = 1; requestRedraw(); }
+        else if (low === 'a' && this.vsComputer) { e.preventDefault(); this.cpuLevel = 2; requestRedraw(); }
         else if (low === 'o') { e.preventDefault(); this.commit(); }
         else if (low === 'c') { e.preventDefault(); U.closeModal(); }
       }
@@ -1562,7 +1821,8 @@
   }
 
   function requestOpenSavedGame() {
-    if (anim.phase !== 'idle') return;
+    if (anim.phase !== 'idle' && anim.phase !== 'cpu_aim') return;
+    anim.phase = 'idle';
     if (game.inProgress) {
       window.USER.openMessageBox({
         ownerId: 'bangbang',
@@ -1598,7 +1858,7 @@
   // =========================================================================
 
   function getMenus() {
-    var canAim = game.inProgress && anim.phase === 'idle';
+    var canAim = game.inProgress && anim.phase === 'idle' && !isCpuTurn();
     return [
       { id: 'file', label: '&File' },
       { id: 'game', label: '&Game' },
@@ -1608,7 +1868,7 @@
   }
 
   function getMenuItems(win, menuId) {
-    var busy = anim.phase !== 'idle';
+    var busy = anim.phase !== 'idle' && anim.phase !== 'cpu_aim';
     if (menuId === 'file') {
       return [
         { id: 'open', label: '&Open...', accel: '', enabled: !busy },
@@ -1623,6 +1883,7 @@
         { id: 'stop', label: '&Stop', accel: '', enabled: game.inProgress && !busy },
         { id: 'configure', label: '&Configure...', accel: '', enabled: !busy },
         { sep: true },
+        { id: 'vs_cpu', label: 'vs. &Computer', accel: '', enabled: !busy, checked: settings.vsComputer && !settings.onePlayer },
         { id: 'sound', label: '&Sound', accel: '', enabled: true, checked: settings.sound }
       ];
     }
@@ -1638,12 +1899,14 @@
   }
 
   function onMenuCommand(win, id) {
+    var canInterrupt = anim.phase === 'idle' || anim.phase === 'cpu_aim';
     switch (id) {
       case 'open':
         requestOpenSavedGame();
         break;
       case 'save':
-        if (game.inProgress && anim.phase === 'idle') {
+        if (game.inProgress && canInterrupt) {
+          anim.phase = 'idle';
           openSavFileDialog(true);
         }
         break;
@@ -1652,7 +1915,7 @@
         window.USER.closeWindow('bangbang', false);
         break;
       case 'new':
-        if (anim.phase === 'idle') {
+        if (canInterrupt) {
           generateNewBattle();
         }
         break;
@@ -1660,8 +1923,22 @@
         stopBattle();
         break;
       case 'configure':
-        if (anim.phase === 'idle') {
+        if (canInterrupt) {
+          anim.phase = 'idle';
           openConfigureModal();
+        }
+        break;
+      case 'vs_cpu':
+        if (canInterrupt) {
+          settings.vsComputer = !(settings.vsComputer && !settings.onePlayer);
+          if (settings.vsComputer) {
+            settings.onePlayer = false;
+            resetCpuMemory();
+          } else if (anim.phase === 'cpu_aim') {
+            anim.phase = 'idle';
+          }
+          saveState();
+          requestRedraw();
         }
         break;
       case 'sound':
@@ -1782,9 +2059,14 @@
     var windText = game.wind !== 0
       ? ('Wind speed is ' + Math.abs(game.wind) + ' km/h')
       : 'No wind';
+    if (anim.phase === 'cpu_aim') {
+      windText += '   (Computer aiming...)';
+    }
     G.drawTextOn(c, windText, 4, PLAY_H + 3, G.COLORS.black, false);
 
-    var nextLabel = 'Next shot:';
+    var nextLabel = (settings.vsComputer && !settings.onePlayer && game.curPlayer === 1)
+      ? 'Next shot (CPU):'
+      : 'Next shot:';
     var nextW = G.measureText(nextLabel, false);
     G.drawTextOn(c, nextLabel, 476 - nextW, PLAY_H + 3, G.COLORS.black, false);
 
@@ -1809,7 +2091,7 @@
   }
 
   function onPointerDown(win, localPt, screenPt, button) {
-    if (button !== 0 || !game.inProgress || anim.phase !== 'idle') return;
+    if (button !== 0 || !game.inProgress || anim.phase !== 'idle' || isCpuTurn()) return;
     var lx = localPt.x;
     var ly = localPt.y;
     var activeCan = game.cannons[game.curPlayer];
@@ -1828,13 +2110,15 @@
       openBangHelp('contents');
       return;
     }
-    if (anim.phase !== 'idle') return;
-
     if (code === 113 || key === 'F2') {
-      e.preventDefault();
-      generateNewBattle();
+      if (anim.phase === 'idle' || anim.phase === 'cpu_aim') {
+        e.preventDefault();
+        generateNewBattle();
+      }
       return;
     }
+    if (anim.phase !== 'idle' || isCpuTurn()) return;
+
     if ((code === 13 || code === 32) && game.inProgress && !e.altKey && !e.ctrlKey) {
       e.preventDefault();
       openFireControlModal(null);
@@ -1845,6 +2129,16 @@
     if (win.closed) return;
     if (anim.phase !== 'idle') {
       advanceShotAnimation(dtMs);
+      return;
+    }
+    if (
+      !win.minimized &&
+      isCpuTurn() &&
+      !(window.USER && (window.USER.hasModal() || window.USER.hasOpenMenu()))
+    ) {
+      anim.phase = 'cpu_aim';
+      anim.timerMs = 680;
+      requestRedraw();
     }
   }
 

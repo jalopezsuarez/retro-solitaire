@@ -15,7 +15,7 @@ Recreación **pixel-perfect** del escritorio de **Microsoft Windows 3.11** con *
 | `progman.js` | `PROGMAN.EXE` | Administrador de programas MDI con los grupos `Main`, `Accessories`, `Games` y `StartUp` |
 | `sol.js` | `SOL.EXE` | Solitario Klondike con la animación original de victoria |
 | `winmine.js` | `WINMINE.EXE` | Buscaminas con los mapas de bits originales (`blocks.bmp`, `button.bmp`, `led.bmp`) |
-| `bangbang.js` | `BANGBANG.EXE` | Clásico juego de artillería de David B. Lutton II (1990) con sus sprites originales VGA, viento, cráteres (`Divots`), archivos `.SAV` y panel `Cannon Fire Control` escalado con `Zoom 2x` |
+| `bangbang.js` | `BANGBANG.EXE` | Clásico juego de artillería de David B. Lutton II (1990) con sus sprites originales VGA, modo contra la máquina (`vs. Computer`: `Novice` / `Skilled` / `Ace`), viento, cráteres (`Divots`), archivos `.SAV` y `Zoom 2x` |
 | `notepad.js` | `NOTEPAD.EXE` | Bloc de notas: `Word Wrap`, Buscar, Hora/Fecha (`F5`), `.LOG`, Deshacer, Cortar/Copiar/Pegar y archivos virtuales en `C:\WINDOWS` |
 | `calc.js` | `CALC.EXE` | Calculadora estándar y científica (teclas blancas con bordes de color al estilo de 3.11): Hex/Dec/Oct/Bin, trigonometría y cuadro de estadísticas |
 | `pbrush.js` | `PBRUSH.EXE` | Paintbrush con las 18 herramientas originales, 8 grosores, paleta de 28 colores (`Edit Colors`), `Brush Shapes`, `Fat-Bits` (`Zoom In` 8×), recortes `Pick`/`Scissors` con barrido `Shift` y archivos `.BMP` en `C:\WINDOWS` |
@@ -38,7 +38,8 @@ Recreación **pixel-perfect** del escritorio de **Microsoft Windows 3.11** con *
 ### Bang! Bang! (`BANGBANG.EXE`)
 
 - Mapas de bits originales en 16 colores VGA (cañones, banderas dinámicas según el viento, sol, nubes, pájaros, `Bang!`, `Kaboom!` y `Rubble`).
-- Física balística fiel al ejecutable original de 1990: apantallamiento del viento tras la montaña, cráteres (`Divots`), precisión configurable (`Fine`, `Medium`, `Coarse`), modo `1 Player`, guardado/recuperación de partidas `.SAV`, sonido opcional y soporte completo de `Zoom 2x` (tanto en el campo de batalla como en el panel `Cannon Fire Control`).
+- **Modo contra la máquina (`vs. Computer`)** con IA de artillería por horquillado y 3 niveles de habilidad (`Novice`, `Skilled`, `Ace`), además del duelo clásico de 2 jugadores y el modo práctica `1 Player`.
+- Física balística fiel al ejecutable original de 1990: apantallamiento del viento tras la montaña, cráteres (`Divots`), precisión configurable (`Fine`, `Medium`, `Coarse`), guardado/recuperación de partidas `.SAV`, sonido opcional y soporte completo de `Zoom 2x` (tanto en el campo de batalla como en el panel `Cannon Fire Control`).
 
 ## Ejecución
 
