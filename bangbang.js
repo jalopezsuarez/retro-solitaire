@@ -593,8 +593,12 @@
     var baseAngles = [preferredAngle, 58, 64, 50, 70, 44, 76, 38, 82, 32, 86, 26, 20];
     var best = { angle: 55, vel: 220, dist: 99999 };
 
+    // A strong wind over a tall peak leaves only a narrow firing window: when none of the usual
+    // arcs lands on target, every other elevation is swept too (past 90 the wind carries the ball)
+    for (var fa = 95; fa >= 16; fa--) baseAngles.push(fa);
+
     for (var ai = 0; ai < baseAngles.length; ai++) {
-      var ang = Math.max(15, Math.min(88, baseAngles[ai]));
+      var ang = Math.max(15, Math.min(95, baseAngles[ai]));
       var prevSim = null;
       var prevV = 50;
 
@@ -644,6 +648,8 @@
     var target = game.cannons[0];
     var hitRadius = ACCURACY_RADII[settings.accuracy] || 8;
     var ideal = findIdealCpuSolution(cpuMemory.baseAngle);
+    // The arc that works is tried first on the next turn
+    cpuMemory.baseAngle = ideal.angle;
 
     if (cpuMemory.shots > 0) {
       var decay = 1 / (1 + cpuMemory.shots * 0.65);
@@ -656,7 +662,7 @@
       cpuMemory.errAngle = cpuMemory.errAngle * 0.32 + jitterA;
     }
 
-    var chosenAngle = Math.max(5, Math.min(90, Math.round((ideal.angle + cpuMemory.errAngle) * 10) / 10));
+    var chosenAngle = Math.max(5, Math.min(95, Math.round((ideal.angle + cpuMemory.errAngle) * 10) / 10));
     var chosenVel = Math.max(50, Math.min(900, Math.round((ideal.vel + cpuMemory.errVel) * 10) / 10));
 
     // Keep Novice & Skilled from scoring an accidental turn-1 snipe before the player gets a fair duel
