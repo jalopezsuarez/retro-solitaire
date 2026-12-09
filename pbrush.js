@@ -2500,7 +2500,9 @@
       }
     }
 
-    // 3. Drawing Workspace + ScrollBars
+    // 3. Drawing Workspace + ScrollBars (1x controls; canvas content scales by pbrushZoom)
+    var S = pbrushZoom();
+    uiLayout.zoom = S;
     var wfX = cr.x + leftW;
     var wfY = cr.y + 1;
     var wfW = Math.max(32, cr.w - leftW - 1);
@@ -2509,11 +2511,16 @@
 
     var innerW = Math.max(16, wfW - 2 - 16);
     var innerH = Math.max(16, wfH - 2 - 16);
+    var logInnerW = Math.max(8, Math.ceil(innerW / S));
+    var logInnerH = Math.max(8, Math.ceil(innerH / S));
     uiLayout.canvasViewRect = { x: wfX + 1, y: wfY + 1, w: innerW, h: innerH };
+    uiLayout.logCanvasW = logInnerW;
+    uiLayout.logCanvasH = logInnerH;
+    uiLayout.fatThumbScreenRect = null;
 
     if (state.zoomMode === 'fatbits') {
-      var visCols = Math.max(1, Math.floor(innerW / state.fatScale));
-      var visRows = Math.max(1, Math.floor(innerH / state.fatScale));
+      var visCols = Math.max(1, Math.floor(logInnerW / state.fatScale));
+      var visRows = Math.max(1, Math.floor(logInnerH / state.fatScale));
       uiLayout.maxScrollX = Math.max(0, state.bmpW - visCols);
       uiLayout.maxScrollY = Math.max(0, state.bmpH - visRows);
       state.fatX = Math.max(0, Math.min(uiLayout.maxScrollX, state.fatX));
@@ -2529,9 +2536,15 @@
         cols: Math.min(visCols, 72),
         rows: Math.min(visRows, 54)
       };
+      uiLayout.fatThumbScreenRect = {
+        x: (wfX + 1) + 2 * S,
+        y: (wfY + 1) + 2 * S,
+        w: uiLayout.fatThumbRect.w * S,
+        h: uiLayout.fatThumbRect.h * S
+      };
     } else {
-      uiLayout.maxScrollX = Math.max(0, state.bmpW - innerW);
-      uiLayout.maxScrollY = Math.max(0, state.bmpH - innerH);
+      uiLayout.maxScrollX = Math.max(0, state.bmpW - logInnerW);
+      uiLayout.maxScrollY = Math.max(0, state.bmpH - logInnerH);
       state.scrollX = Math.max(0, Math.min(uiLayout.maxScrollX, state.scrollX));
       state.scrollY = Math.max(0, Math.min(uiLayout.maxScrollY, state.scrollY));
 
@@ -2540,24 +2553,40 @@
     }
   }
 
+  function pbrushZoom() {
+    return (window.USER && window.USER.isWindowZoomed && window.USER.isWindowZoomed('pbrush')) ? 2 : 1;
+  }
+
   function drawClient(ctx, win, cr, isActive) {
     var G = window.GDI;
     rebuildUiLayout(cr);
+    var Z = uiLayout.zoom || 1;
 
     ctx.fillStyle = G.COLORS.btnFace;
     ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
 
     if (state.zoomMode === 'view_pic') {
-      ctx.fillStyle = G.COLORS.btnFace;
-      ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
-      var vx = cr.x + Math.max(0, ((cr.w - state.bmpW) >> 1));
-      var vy = cr.y + Math.max(0, ((cr.h - state.bmpH) >> 1));
-      ctx.drawImage(bmpCanvas, vx, vy);
-      G.drawBox(ctx, vx - 1, vy - 1, state.bmpW + 2, state.bmpH + 2, G.COLORS.black);
+      if (Z === 2 && window.USER.drawZoomedRect) {
+        window.USER.drawZoomedRect(ctx, cr, function (vCtx, vBox) {
+          vCtx.fillStyle = G.COLORS.btnFace;
+          vCtx.fillRect(vBox.x, vBox.y, vBox.w, vBox.h);
+          var zvx = vBox.x + Math.max(0, ((vBox.w - state.bmpW) >> 1));
+          var zvy = vBox.y + Math.max(0, ((vBox.h - state.bmpH) >> 1));
+          vCtx.drawImage(bmpCanvas, zvx, zvy);
+          G.drawBox(vCtx, zvx - 1, zvy - 1, state.bmpW + 2, state.bmpH + 2, G.COLORS.black);
+        });
+      } else {
+        ctx.fillStyle = G.COLORS.btnFace;
+        ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
+        var vx = cr.x + Math.max(0, ((cr.w - state.bmpW) >> 1));
+        var vy = cr.y + Math.max(0, ((cr.h - state.bmpH) >> 1));
+        ctx.drawImage(bmpCanvas, vx, vy);
+        G.drawBox(ctx, vx - 1, vy - 1, state.bmpW + 2, state.bmpH + 2, G.COLORS.black);
+      }
       return;
     }
 
-    // 1. Draw 2x9 Toolbox
+    // 1. Draw 2x9 Toolbox (1x Windows 3.11 controls)
     if (state.showTools) {
       for (var ti = 0; ti < uiLayout.toolRects.length; ti++) {
         var tr = uiLayout.toolRects[ti];
@@ -2586,7 +2615,7 @@
         }
       }
 
-      // 2. Draw Line Size Box
+      // 2. Draw Line Size Box (1x control)
       var lsr = uiLayout.lineSizeRect;
       if (lsr) {
         ctx.fillStyle = G.COLORS.white;
@@ -2609,7 +2638,7 @@
       }
     }
 
-    // 3. Draw Bottom Color Palette & Foreground/Background Indicator
+    // 3. Draw Bottom Color Palette & Foreground/Background Indicator (1x control)
     if (state.showPalette && uiLayout.colorIndRect) {
       var ind = uiLayout.colorIndRect;
       ctx.fillStyle = G.COLORS.white;
@@ -2637,134 +2666,143 @@
 
     // 4. Draw Canvas Workspace, ScrollBars & Active Tool Overlays
     var wf = uiLayout.viewFrameRect;
-    var cv = uiLayout.canvasViewRect;
+    var cvRaw = uiLayout.canvasViewRect;
     G.drawBox(ctx, wf.x, wf.y, wf.w - 15, wf.h - 15, G.COLORS.black);
     ctx.fillStyle = G.COLORS.btnFace;
-    ctx.fillRect(cv.x, cv.y, cv.w, cv.h);
+    ctx.fillRect(cvRaw.x, cvRaw.y, cvRaw.w, cvRaw.h);
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(cv.x, cv.y, cv.w, cv.h);
-    ctx.clip();
+    function paintCanvasViewport(cCtx, cv) {
+      cCtx.fillStyle = G.COLORS.btnFace;
+      cCtx.fillRect(cv.x, cv.y, cv.w, cv.h);
 
-    if (state.zoomMode === 'fatbits') {
-      // 8x Fat-Bits Pixel Grid + 1:1 Corner Thumbnail
-      var S = state.fatScale;
-      var cols = Math.min(state.bmpW - state.fatX, Math.ceil(cv.w / S));
-      var rows = Math.min(state.bmpH - state.fatY, Math.ceil(cv.h / S));
-      if (cols > 0 && rows > 0) {
-        var sub = bmpCtx.getImageData(state.fatX, state.fatY, cols, rows);
-        var sd = sub.data;
-        for (var fy = 0; fy < rows; fy++) {
-          var pyScreen = cv.y + fy * S;
-          for (var fx = 0; fx < cols; fx++) {
-            var pxScreen = cv.x + fx * S;
-            var off = (fy * cols + fx) * 4;
-            ctx.fillStyle = rgbToHex(sd[off], sd[off + 1], sd[off + 2]);
-            ctx.fillRect(pxScreen, pyScreen, S - 1, S - 1);
-            ctx.fillStyle = '#808080';
-            ctx.fillRect(pxScreen + S - 1, pyScreen, 1, S);
-            ctx.fillRect(pxScreen, pyScreen + S - 1, S, 1);
+      if (state.zoomMode === 'fatbits') {
+        // 8x Fat-Bits Pixel Grid + 1:1 Corner Thumbnail
+        var S = state.fatScale;
+        var cols = Math.min(state.bmpW - state.fatX, Math.ceil(cv.w / S));
+        var rows = Math.min(state.bmpH - state.fatY, Math.ceil(cv.h / S));
+        if (cols > 0 && rows > 0) {
+          var sub = bmpCtx.getImageData(state.fatX, state.fatY, cols, rows);
+          var sd = sub.data;
+          for (var fy = 0; fy < rows; fy++) {
+            var pyScreen = cv.y + fy * S;
+            for (var fx = 0; fx < cols; fx++) {
+              var pxScreen = cv.x + fx * S;
+              var off = (fy * cols + fx) * 4;
+              cCtx.fillStyle = rgbToHex(sd[off], sd[off + 1], sd[off + 2]);
+              cCtx.fillRect(pxScreen, pyScreen, S - 1, S - 1);
+              cCtx.fillStyle = '#808080';
+              cCtx.fillRect(pxScreen + S - 1, pyScreen, 1, S);
+              cCtx.fillRect(pxScreen, pyScreen + S - 1, S, 1);
+            }
           }
         }
-      }
-      if (uiLayout.fatThumbRect) {
-        var ft = uiLayout.fatThumbRect;
-        ctx.fillStyle = G.COLORS.black;
-        ctx.fillRect(ft.x - 1, ft.y - 1, ft.w + 2, ft.h + 2);
-        ctx.fillStyle = G.COLORS.white;
-        ctx.fillRect(ft.x, ft.y, ft.w, ft.h);
-        ctx.drawImage(bmpCanvas, state.fatX, state.fatY, ft.cols, ft.rows, ft.x + 1, ft.y + 1, ft.cols, ft.rows);
-      }
-    } else {
-      // Normal 1:1 Bitmap View
-      var drawW = Math.min(cv.w, state.bmpW - state.scrollX);
-      var drawH = Math.min(cv.h, state.bmpH - state.scrollY);
-      if (drawW > 0 && drawH > 0) {
-        ctx.drawImage(bmpCanvas, state.scrollX, state.scrollY, drawW, drawH, cv.x, cv.y, drawW, drawH);
-        if (hasPreview) {
-          ctx.drawImage(previewCanvas, state.scrollX, state.scrollY, drawW, drawH, cv.x, cv.y, drawW, drawH);
+        if (uiLayout.fatThumbRect) {
+          var ft = uiLayout.fatThumbRect;
+          cCtx.fillStyle = G.COLORS.black;
+          cCtx.fillRect(ft.x - 1, ft.y - 1, ft.w + 2, ft.h + 2);
+          cCtx.fillStyle = G.COLORS.white;
+          cCtx.fillRect(ft.x, ft.y, ft.w, ft.h);
+          cCtx.drawImage(bmpCanvas, state.fatX, state.fatY, ft.cols, ft.rows, ft.x + 1, ft.y + 1, ft.cols, ft.rows);
         }
-        // 1px black edge right outside bitmap bounds if bitmap is smaller than viewport
-        ctx.fillStyle = G.COLORS.black;
-        if (drawW < cv.w) ctx.fillRect(cv.x + drawW, cv.y, 1, drawH + 1);
-        if (drawH < cv.h) ctx.fillRect(cv.x, cv.y + drawH, drawW + 1, 1);
-      }
-
-      // Active Floating Cutout + Dashed Marquee
-      if (cutout) {
-        var cox = cv.x + cutout.x - state.scrollX;
-        var coy = cv.y + cutout.y - state.scrollY;
-        if (cutout.lifted) {
-          stampCutoutToCanvas(ctx, cutout, cox, coy, cutout.transparent);
+      } else {
+        // Bitmap View (1x or 2x via drawZoomedRect)
+        var drawW = Math.min(cv.w, state.bmpW - state.scrollX);
+        var drawH = Math.min(cv.h, state.bmpH - state.scrollY);
+        if (drawW > 0 && drawH > 0) {
+          cCtx.drawImage(bmpCanvas, state.scrollX, state.scrollY, drawW, drawH, cv.x, cv.y, drawW, drawH);
+          if (hasPreview) {
+            cCtx.drawImage(previewCanvas, state.scrollX, state.scrollY, drawW, drawH, cv.x, cv.y, drawW, drawH);
+          }
+          // 1px black edge right outside bitmap bounds if bitmap is smaller than viewport
+          cCtx.fillStyle = G.COLORS.black;
+          if (drawW < cv.w) cCtx.fillRect(cv.x + drawW, cv.y, 1, drawH + 1);
+          if (drawH < cv.h) cCtx.fillRect(cv.x, cv.y + drawH, drawW + 1, 1);
         }
-        drawDashedMarquee(ctx, cox, coy, cutout.w, cutout.h);
-      }
 
-      // Active Selection Drag Marquee (Pick / Scissors)
-      if (activeStroke && activeStroke.kind === 'pick_drag') {
-        var mx0 = cv.x + Math.min(activeStroke.x0, activeStroke.x1) - state.scrollX;
-        var my0 = cv.y + Math.min(activeStroke.y0, activeStroke.y1) - state.scrollY;
-        var mw = Math.abs(activeStroke.x1 - activeStroke.x0) + 1;
-        var mh = Math.abs(activeStroke.y1 - activeStroke.y0) + 1;
-        drawDashedMarquee(ctx, mx0, my0, mw, mh);
-      } else if (activeStroke && activeStroke.kind === 'scissors_drag' && activeStroke.pts.length > 1) {
-        for (var sp = 1; sp < activeStroke.pts.length; sp++) {
-          drawLineWithNib(
-            ctx,
-            cv.x + activeStroke.pts[sp - 1].x - state.scrollX,
-            cv.y + activeStroke.pts[sp - 1].y - state.scrollY,
-            cv.x + activeStroke.pts[sp].x - state.scrollX,
-            cv.y + activeStroke.pts[sp].y - state.scrollY,
-            1, 'square', (sp & 1) ? '#000000' : '#ffffff'
-          );
+        // Active Floating Cutout + Dashed Marquee
+        if (cutout) {
+          var cox = cv.x + cutout.x - state.scrollX;
+          var coy = cv.y + cutout.y - state.scrollY;
+          if (cutout.lifted) {
+            stampCutoutToCanvas(cCtx, cutout, cox, coy, cutout.transparent);
+          }
+          drawDashedMarquee(cCtx, cox, coy, cutout.w, cutout.h);
         }
-      }
 
-      // Active Text Tool Entry & Blinking Caret
-      if (textEntry) {
-        var txScreen = cv.x + textEntry.x - state.scrollX;
-        var tyScreen = cv.y + textEntry.y - state.scrollY;
-        renderStyledTextLines(ctx, txScreen, tyScreen, textEntry.lines, textEntry.color, state.bgColor);
-        if (isActive && !window.USER.hasModal() && !window.USER.hasOpenMenu() && window.USER.isCaretVisible()) {
-          var lastLine = textEntry.lines[textEntry.lines.length - 1] || '';
-          var caretOffX = G.measureText(lastLine, false) * state.textScale;
-          var caretOffY = (textEntry.lines.length - 1) * 16 * state.textScale;
-          ctx.fillStyle = G.COLORS.black;
-          ctx.fillRect(txScreen + caretOffX, tyScreen + caretOffY, 1, 15 * state.textScale);
+        // Active Selection Drag Marquee (Pick / Scissors)
+        if (activeStroke && activeStroke.kind === 'pick_drag') {
+          var mx0 = cv.x + Math.min(activeStroke.x0, activeStroke.x1) - state.scrollX;
+          var my0 = cv.y + Math.min(activeStroke.y0, activeStroke.y1) - state.scrollY;
+          var mw = Math.abs(activeStroke.x1 - activeStroke.x0) + 1;
+          var mh = Math.abs(activeStroke.y1 - activeStroke.y0) + 1;
+          drawDashedMarquee(cCtx, mx0, my0, mw, mh);
+        } else if (activeStroke && activeStroke.kind === 'scissors_drag' && activeStroke.pts.length > 1) {
+          for (var sp = 1; sp < activeStroke.pts.length; sp++) {
+            drawLineWithNib(
+              cCtx,
+              cv.x + activeStroke.pts[sp - 1].x - state.scrollX,
+              cv.y + activeStroke.pts[sp - 1].y - state.scrollY,
+              cv.x + activeStroke.pts[sp].x - state.scrollX,
+              cv.y + activeStroke.pts[sp].y - state.scrollY,
+              1, 'square', (sp & 1) ? '#000000' : '#ffffff'
+            );
+          }
         }
-      }
 
-      // Eraser / Color Eraser square cursor outline on canvas
-      if (pointerPos.inCanvas && (state.tool === 'eraser' || state.tool === 'color_eraser')) {
-        var erRad = 2 + getLineSize();
-        var ex = cv.x + pointerPos.x - state.scrollX - erRad;
-        var ey = cv.y + pointerPos.y - state.scrollY - erRad;
-        var es = erRad * 2 + 1;
-        ctx.fillStyle = state.bgColor;
-        ctx.fillRect(ex + 1, ey + 1, es - 2, es - 2);
-        G.drawBox(ctx, ex, ey, es, es, G.COLORS.black);
-      }
+        // Active Text Tool Entry & Blinking Caret
+        if (textEntry) {
+          var txScreen = cv.x + textEntry.x - state.scrollX;
+          var tyScreen = cv.y + textEntry.y - state.scrollY;
+          renderStyledTextLines(cCtx, txScreen, tyScreen, textEntry.lines, textEntry.color, state.bgColor);
+          if (isActive && !window.USER.hasModal() && !window.USER.hasOpenMenu() && window.USER.isCaretVisible()) {
+            var lastLine = textEntry.lines[textEntry.lines.length - 1] || '';
+            var caretOffX = G.measureText(lastLine, false) * state.textScale;
+            var caretOffY = (textEntry.lines.length - 1) * 16 * state.textScale;
+            cCtx.fillStyle = G.COLORS.black;
+            cCtx.fillRect(txScreen + caretOffX, tyScreen + caretOffY, 1, 15 * state.textScale);
+          }
+        }
 
-      // Zoom In target-finder box following cursor (Ctrl+N mode)
-      if (state.zoomMode === 'pick_zoom' && pointerPos.inCanvas) {
-        var zCols = Math.max(8, Math.floor(cv.w / state.fatScale));
-        var zRows = Math.max(8, Math.floor(cv.h / state.fatScale));
-        var zx = Math.max(0, Math.min(Math.max(0, state.bmpW - zCols), pointerPos.x - (zCols >> 1)));
-        var zy = Math.max(0, Math.min(Math.max(0, state.bmpH - zRows), pointerPos.y - (zRows >> 1)));
-        drawDashedMarquee(ctx, cv.x + zx - state.scrollX, cv.y + zy - state.scrollY, zCols, zRows);
+        // Eraser / Color Eraser square cursor outline on canvas
+        if (pointerPos.inCanvas && (state.tool === 'eraser' || state.tool === 'color_eraser')) {
+          var erRad = 2 + getLineSize();
+          var ex = cv.x + pointerPos.x - state.scrollX - erRad;
+          var ey = cv.y + pointerPos.y - state.scrollY - erRad;
+          var es = erRad * 2 + 1;
+          cCtx.fillStyle = state.bgColor;
+          cCtx.fillRect(ex + 1, ey + 1, es - 2, es - 2);
+          G.drawBox(cCtx, ex, ey, es, es, G.COLORS.black);
+        }
+
+        // Zoom In target-finder box following cursor (Ctrl+N mode)
+        if (state.zoomMode === 'pick_zoom' && pointerPos.inCanvas) {
+          var zCols = Math.max(8, Math.floor(cv.w / state.fatScale));
+          var zRows = Math.max(8, Math.floor(cv.h / state.fatScale));
+          var zx = Math.max(0, Math.min(Math.max(0, state.bmpW - zCols), pointerPos.x - (zCols >> 1)));
+          var zy = Math.max(0, Math.min(Math.max(0, state.bmpH - zRows), pointerPos.y - (zRows >> 1)));
+          drawDashedMarquee(cCtx, cv.x + zx - state.scrollX, cv.y + zy - state.scrollY, zCols, zRows);
+        }
       }
     }
 
-    ctx.restore();
+    if (Z === 2 && window.USER.drawZoomedRect) {
+      window.USER.drawZoomedRect(ctx, cvRaw, paintCanvasViewport);
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cvRaw.x, cvRaw.y, cvRaw.w, cvRaw.h);
+      ctx.clip();
+      paintCanvasViewport(ctx, cvRaw);
+      ctx.restore();
+    }
 
-    // Scrollbars + bottom-right corner square
+    // Scrollbars + bottom-right corner square (always 1x Windows 3.11 controls)
     ctx.fillStyle = G.COLORS.btnFace;
     ctx.fillRect(wf.x + wf.w - 16, wf.y + wf.h - 16, 16, 16);
     G.drawScrollBar(ctx, uiLayout.vBar, sbDrag && sbDrag.axis === 'v' ? sbDrag.part : null);
     G.drawScrollBar(ctx, uiLayout.hBar, sbDrag && sbDrag.axis === 'h' ? sbDrag.part : null);
 
-    // Optional floating Cursor Position Box (View -> Cursor Position)
+    // Optional floating Cursor Position Box (View -> Cursor Position, 1x control)
     if (state.showCursorPos) {
       var posStr = pointerPos.x + ', ' + pointerPos.y;
       var boxW = 74;
@@ -2785,15 +2823,18 @@
 
   function screenToBmpCoords(sx, sy) {
     var cv = uiLayout.canvasViewRect;
+    var Z = uiLayout.zoom || 1;
+    var lx = Math.floor((sx - cv.x) / Z);
+    var ly = Math.floor((sy - cv.y) / Z);
     if (state.zoomMode === 'fatbits') {
       return {
-        x: Math.max(0, Math.min(state.bmpW - 1, state.fatX + Math.floor((sx - cv.x) / state.fatScale))),
-        y: Math.max(0, Math.min(state.bmpH - 1, state.fatY + Math.floor((sy - cv.y) / state.fatScale)))
+        x: Math.max(0, Math.min(state.bmpW - 1, state.fatX + Math.floor(lx / state.fatScale))),
+        y: Math.max(0, Math.min(state.bmpH - 1, state.fatY + Math.floor(ly / state.fatScale)))
       };
     }
     return {
-      x: Math.max(0, Math.min(state.bmpW - 1, state.scrollX + (sx - cv.x))),
-      y: Math.max(0, Math.min(state.bmpH - 1, state.scrollY + (sy - cv.y)))
+      x: Math.max(0, Math.min(state.bmpW - 1, state.scrollX + lx)),
+      y: Math.max(0, Math.min(state.bmpH - 1, state.scrollY + ly))
     };
   }
 
@@ -2957,15 +2998,16 @@
 
     // 5. Drawing Canvas Area
     if (!U.ptInRect(sx, sy, uiLayout.canvasViewRect)) return;
-    if (uiLayout.fatThumbRect && U.ptInRect(sx, sy, uiLayout.fatThumbRect)) return;
+    if (uiLayout.fatThumbScreenRect && U.ptInRect(sx, sy, uiLayout.fatThumbScreenRect)) return;
 
     var bp = screenToBmpCoords(sx, sy);
     pointerPos = { x: bp.x, y: bp.y, inCanvas: true };
 
     if (state.zoomMode === 'pick_zoom') {
-      var cv = uiLayout.canvasViewRect;
-      var zCols = Math.max(8, Math.floor(cv.w / state.fatScale));
-      var zRows = Math.max(8, Math.floor(cv.h / state.fatScale));
+      var lw = uiLayout.logCanvasW || uiLayout.canvasViewRect.w;
+      var lh = uiLayout.logCanvasH || uiLayout.canvasViewRect.h;
+      var zCols = Math.max(8, Math.floor(lw / state.fatScale));
+      var zRows = Math.max(8, Math.floor(lh / state.fatScale));
       state.fatX = Math.max(0, Math.min(Math.max(0, state.bmpW - zCols), bp.x - (zCols >> 1)));
       state.fatY = Math.max(0, Math.min(Math.max(0, state.bmpH - zRows), bp.y - (zRows >> 1)));
       state.zoomMode = 'fatbits';
@@ -3492,14 +3534,15 @@
   function getEditField() {
     if (!textEntry || state.zoomMode !== 'normal') return null;
     var G = window.GDI;
+    var Z = uiLayout.zoom || 1;
     var cv = uiLayout.canvasViewRect;
     var lastLine = textEntry.lines[textEntry.lines.length - 1] || '';
-    var cx = cv.x + textEntry.x - state.scrollX + G.measureText(lastLine, false) * state.textScale;
-    var cy = cv.y + textEntry.y - state.scrollY + (textEntry.lines.length - 1) * 16 * state.textScale;
+    var cx = cv.x + (textEntry.x - state.scrollX + G.measureText(lastLine, false) * state.textScale) * Z;
+    var cy = cv.y + (textEntry.y - state.scrollY + (textEntry.lines.length - 1) * 16 * state.textScale) * Z;
     return {
       stream: true,
       rect: cv,
-      caret: { x: cx, y: cy, h: 16 * state.textScale },
+      caret: { x: cx, y: cy, h: 16 * state.textScale * Z },
       type: function (del, ins) {
         if (!textEntry) return;
         while (del > 0) {
@@ -3561,6 +3604,8 @@
       h: 382,
       minW: 320,
       minH: 250,
+      handlesOwnZoom: true,
+      keepContainerOnZoom: true,
       resizable: true,
       maximizable: true,
       minimizable: true,

@@ -143,7 +143,10 @@
       logicalOuterW: initW,
       logicalOuterH: initH,
       zoom2x: false,
+      handlesOwnZoom: !!spec.handlesOwnZoom,
+      keepContainerOnZoom: !!spec.keepContainerOnZoom,
       unzoomedClient: null,
+      unzoomedRect: null,
       borderStyle: spec.borderStyle || null,
       isNoChrome: spec.isNoChrome || null,
       canAlwaysOnTop: !!spec.canAlwaysOnTop,
@@ -220,8 +223,8 @@
       var fullChromeH = ((w.resizable || w.borderStyle === 'dialog') ? 8 : 2) + 19 + ((w.getMenus(w) || []).length > 0 ? 19 : 0);
       var minCW = Math.max(24, w.baseMinW - ch.w);
       var minCH = Math.max(24, w.baseMinH - fullChromeH);
-      w.minW = minCW * S + ch.w;
-      w.minH = minCH * S + ch.h;
+      w.minW = minCW + ch.w;
+      w.minH = minCH + ch.h;
     } else {
       var cw = Math.max(10, w.logicalOuterW - ch.w);
       var chH = Math.max(10, w.logicalOuterH - ch.h);
@@ -234,7 +237,7 @@
 
   function toClientPoints(w, parts, px, py) {
     var cr = parts.clientRect;
-    if (!w || !w.zoom2x) {
+    if (!w || !w.zoom2x || w.handlesOwnZoom) {
       return {
         local: { x: px - cr.x, y: py - cr.y },
         screen: { x: px, y: py },
@@ -252,7 +255,7 @@
 
   function clientToDesktopPt(winId, pt) {
     var w = windowMap[winId];
-    if (!w || !pt || !w.zoom2x) return pt;
+    if (!w || !pt || !w.zoom2x || w.handlesOwnZoom) return pt;
     var cr = getWindowParts(w).clientRect;
     return {
       x: cr.x + (pt.x - cr.x) * 2,
@@ -261,7 +264,7 @@
   }
 
   function winFieldDesktopRect(w, r) {
-    if (!w || !r || !w.zoom2x) return r;
+    if (!w || !r || !w.zoom2x || w.handlesOwnZoom) return r;
     var cr = getWindowParts(w).clientRect;
     return {
       x: cr.x + (r.x - cr.x) * 2,
@@ -272,7 +275,7 @@
   }
 
   function winCaretDesktop(w, caret) {
-    if (!w || !caret || !w.zoom2x) return caret;
+    if (!w || !caret || !w.zoom2x || w.handlesOwnZoom) return caret;
     var cr = getWindowParts(w).clientRect;
     return {
       x: cr.x + (caret.x - cr.x) * 2,
@@ -577,37 +580,50 @@
     if (w.zoom2x === next) return;
 
     var ch = getWindowChromeSize(w);
-    if (w.resizable) {
+    if (w.keepContainerOnZoom) {
+      w.zoom2x = next;
+      syncWindowZoomBounds(w);
+    } else if (w.resizable) {
       if (next) {
+        w.unzoomedRect = { x: w.x, y: w.y, w: w.w, h: w.h };
         var curCW = Math.max(24, w.w - ch.w);
         var curCH = Math.max(24, w.h - ch.h);
-        w.unzoomedClient = { w: curCW, h: curCH };
         w.zoom2x = true;
         syncWindowZoomBounds(w);
-        w.w = Math.max(w.minW, curCW * 2 + ch.w);
-        w.h = Math.max(w.minH, curCH * 2 + ch.h);
+        if (!w.maximized) {
+          w.w = Math.min(Math.max(w.minW, deskW - 4), Math.max(w.minW, curCW * 2 + ch.w));
+          w.h = Math.min(Math.max(w.minH, deskH - 4), Math.max(w.minH, curCH * 2 + ch.h));
+        }
       } else {
-        var nextCW = w.unzoomedClient ? w.unzoomedClient.w : Math.round((w.w - ch.w) / 2);
-        var nextCH = w.unzoomedClient ? w.unzoomedClient.h : Math.round((w.h - ch.h) / 2);
-        w.unzoomedClient = null;
         w.zoom2x = false;
         syncWindowZoomBounds(w);
-        w.w = Math.max(w.minW, nextCW + ch.w);
-        w.h = Math.max(w.minH, nextCH + ch.h);
+        if (!w.maximized) {
+          if (w.unzoomedRect) {
+            w.x = w.unzoomedRect.x;
+            w.y = w.unzoomedRect.y;
+            w.w = Math.max(w.minW, w.unzoomedRect.w);
+            w.h = Math.max(w.minH, w.unzoomedRect.h);
+          } else {
+            w.w = Math.max(w.minW, Math.round((w.w - ch.w) / 2) + ch.w);
+            w.h = Math.max(w.minH, Math.round((w.h - ch.h) / 2) + ch.h);
+          }
+        }
+        w.unzoomedRect = null;
       }
     } else {
       w.zoom2x = next;
       syncWindowZoomBounds(w);
     }
 
-    updateViewportSize();
-    if (w.x + w.w > deskW - 2) {
-      w.x = Math.max(2, deskW - w.w - 4);
+    if (!w.keepContainerOnZoom && !w.maximized) {
+      if (w.x + w.w > deskW - 2) {
+        w.x = Math.max(2, deskW - w.w - 4);
+      }
+      if (w.y + w.h > deskH - 2) {
+        w.y = Math.max(2, deskH - w.h - 4);
+      }
+      clampWindowToDesktop(w);
     }
-    if (w.y + w.h > deskH - 2) {
-      w.y = Math.max(2, deskH - w.h - 4);
-    }
-    clampWindowToDesktop(w);
     if (w.onWindowResize) w.onWindowResize(w);
     saveZoomState();
     saveDesktopState();
@@ -635,7 +651,6 @@
       w.h = Math.max(w.minH, w.h + deltaH);
       w.y = Math.max(0, w.y - deltaH);
     }
-    updateViewportSize();
     clampWindowToDesktop(w);
     if (w.onWindowResize) w.onWindowResize(w);
     saveDesktopState();
@@ -1721,8 +1736,8 @@
 
   function clampWindowToDesktop(w) {
     if (w.resizable) {
-      if (w.w > deskW) w.w = Math.max(w.minW, deskW);
-      if (w.h > deskH) w.h = Math.max(w.minH, deskH);
+      if (w.w > deskW) w.w = Math.max(Math.min(w.minW, deskW), deskW);
+      if (w.h > deskH) w.h = Math.max(Math.min(w.minH, deskH), deskH);
     }
     if (w.x + 48 > deskW) w.x = Math.max(0, deskW - w.w);
     if (w.y + 28 > deskH) w.y = Math.max(0, deskH - w.h);
@@ -1735,26 +1750,12 @@
     var vh = window.innerHeight || document.documentElement.clientHeight || 480;
     var dpr = window.devicePixelRatio || 1;
 
-    // Ensure desktop workspace accommodates any open fixed-size window or Zoom 2x minimum window bounds
-    var minDeskW = 640;
-    var minDeskH = 480;
-    for (var k = 0; k < windows.length; k++) {
-      var ow = windows[k];
-      if (!ow.closed && !ow.minimized) {
-        var reqW = ow.resizable ? ow.minW : ow.w;
-        var reqH = ow.resizable ? ow.minH : ow.h;
-        if (reqW + 8 > minDeskW) minDeskW = reqW + 8;
-        if (reqH + 8 > minDeskH) minDeskH = reqH + 8;
-      }
-    }
-    var fitMinW = Math.max(600, minDeskW);
-    var fitMinH = Math.max(440, minDeskH);
-
+    // Fixed Windows 3.11 640x480 VGA desktop baseline: Zoom 2x NEVER alters the desktop container or 1x chrome scale
     var cssW, cssH;
-    if (vw >= fitMinW && vh >= fitMinH) {
+    if (vw >= 600 && vh >= 440) {
       useSharpPrescale = false;
       ctx = displayCtx;
-      var intScale = Math.max(1, Math.floor(Math.min(vw / minDeskW, vh / minDeskH)));
+      var intScale = Math.max(1, Math.floor(Math.min(vw / 640, vh / 480)));
       deskW = Math.floor(vw / intScale);
       deskH = Math.floor(vh / intScale);
       cssW = deskW * intScale;
@@ -1765,9 +1766,9 @@
     } else {
       useSharpPrescale = true;
       ctx = fbCtx;
-      var fitScale = Math.min(vw / fitMinW, vh / fitMinH);
-      deskW = Math.max(fitMinW, Math.round(vw / fitScale));
-      deskH = Math.max(fitMinH, Math.round(vh / fitScale));
+      var fitScale = Math.min(vw / 600, vh / 440);
+      deskW = Math.max(600, Math.round(vw / fitScale));
+      deskH = Math.max(440, Math.round(vh / fitScale));
       cssW = vw;
       cssH = vh;
 
@@ -1789,6 +1790,30 @@
       clampWindowToDesktop(windows[i]);
     }
     requestRedraw();
+  }
+
+  function drawZoomedRect(targetCtx, destRect, drawFn) {
+    if (!destRect || destRect.w <= 0 || destRect.h <= 0) return;
+    var lw = Math.max(1, Math.ceil(destRect.w / 2));
+    var lh = Math.max(1, Math.ceil(destRect.h / 2));
+    if (zoomBufCanvas.width < lw) zoomBufCanvas.width = lw;
+    if (zoomBufCanvas.height < lh) zoomBufCanvas.height = lh;
+    zoomBufCtx.save();
+    zoomBufCtx.imageSmoothingEnabled = false;
+    zoomBufCtx.beginPath();
+    zoomBufCtx.rect(0, 0, lw, lh);
+    zoomBufCtx.clip();
+    zoomBufCtx.translate(-destRect.x, -destRect.y);
+    drawFn(zoomBufCtx, { x: destRect.x, y: destRect.y, w: lw, h: lh });
+    zoomBufCtx.restore();
+
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(destRect.x, destRect.y, destRect.w, destRect.h);
+    targetCtx.clip();
+    targetCtx.imageSmoothingEnabled = false;
+    targetCtx.drawImage(zoomBufCanvas, 0, 0, lw, lh, destRect.x, destRect.y, lw * 2, lh * 2);
+    targetCtx.restore();
   }
 
   function renderFrame() {
@@ -1838,30 +1863,18 @@
       });
 
       if (parts.clientRect.w > 0 && parts.clientRect.h > 0) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(parts.clientRect.x, parts.clientRect.y, parts.clientRect.w, parts.clientRect.h);
-        ctx.clip();
-        if (w.zoom2x) {
-          var cr = parts.clientRect;
-          var lw = Math.max(1, Math.ceil(cr.w / 2));
-          var lh = Math.max(1, Math.ceil(cr.h / 2));
-          if (zoomBufCanvas.width < lw) zoomBufCanvas.width = lw;
-          if (zoomBufCanvas.height < lh) zoomBufCanvas.height = lh;
-          zoomBufCtx.save();
-          zoomBufCtx.imageSmoothingEnabled = false;
-          zoomBufCtx.beginPath();
-          zoomBufCtx.rect(0, 0, lw, lh);
-          zoomBufCtx.clip();
-          zoomBufCtx.translate(-cr.x, -cr.y);
-          w.drawClient(zoomBufCtx, w, { x: cr.x, y: cr.y, w: lw, h: lh }, isWinActive);
-          zoomBufCtx.restore();
-          ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(zoomBufCanvas, 0, 0, lw, lh, cr.x, cr.y, lw * 2, lh * 2);
+        if (w.zoom2x && !w.handlesOwnZoom) {
+          drawZoomedRect(ctx, parts.clientRect, function (zCtx, logicalRect) {
+            w.drawClient(zCtx, w, logicalRect, isWinActive);
+          });
         } else {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(parts.clientRect.x, parts.clientRect.y, parts.clientRect.w, parts.clientRect.h);
+          ctx.clip();
           w.drawClient(ctx, w, parts.clientRect, isWinActive);
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       if (w.drawOverlay) {
@@ -3227,6 +3240,7 @@
     refreshWindowChrome: refreshWindowChrome,
     startWindowMove: startWindowMove,
     clientToDesktopPt: clientToDesktopPt,
+    drawZoomedRect: drawZoomedRect,
     refreshFavicon: function (id) {
       var act = getActiveWindow();
       if (act && act.id === id) updateFavicon(act, true);

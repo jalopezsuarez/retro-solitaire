@@ -375,15 +375,25 @@
     return out;
   }
 
+  function notepadZoom() {
+    return (window.USER && window.USER.isWindowZoomed && window.USER.isWindowZoomed('notepad')) ? 2 : 1;
+  }
+
   function rebuildLayout(cr) {
     var G = window.GDI;
+    var S = notepadZoom();
     view.clientRect = { x: cr.x, y: cr.y, w: cr.w, h: cr.h };
     var showHBar = !doc.wordWrap;
     var textW = Math.max(24, cr.w - 16);
     var textH = Math.max(16, cr.h - (showHBar ? 16 : 0));
+    var logW = Math.max(16, Math.floor(textW / S));
+    var logH = Math.max(16, Math.floor(textH / S));
 
+    view.zoom = S;
+    view.logTextW = logW;
+    view.logTextH = logH;
     view.textRect = { x: cr.x, y: cr.y, w: textW, h: textH };
-    var wrapW = Math.max(24, textW - PAD_X * 2 - 4);
+    var wrapW = Math.max(24, logW - PAD_X * 2 - 4);
     view.lines = computeVisualLines(wrapW);
 
     var maxW = 0;
@@ -391,9 +401,9 @@
       if (view.lines[i].width > maxW) maxW = view.lines[i].width;
     }
     view.maxLineW = maxW;
-    view.visibleRows = Math.max(1, Math.floor((textH - PAD_Y) / LINE_H));
+    view.visibleRows = Math.max(1, Math.floor((logH - PAD_Y) / LINE_H));
     view.maxScrollTop = Math.max(0, view.lines.length - view.visibleRows);
-    view.maxScrollX = showHBar ? Math.max(0, maxW + PAD_X * 2 + 12 - textW) : 0;
+    view.maxScrollX = showHBar ? Math.max(0, maxW + PAD_X * 2 + 12 - logW) : 0;
 
     if (doc.scrollTop > view.maxScrollTop) doc.scrollTop = view.maxScrollTop;
     if (doc.scrollTop < 0) doc.scrollTop = 0;
@@ -440,12 +450,15 @@
 
   function indexFromVisualPoint(px, py) {
     var tr = view.textRect;
+    var S = view.zoom || 1;
     var lines = view.lines;
     if (!lines || lines.length === 0) return 0;
-    var relRow = Math.floor((py - (tr.y + PAD_Y)) / LINE_H);
+    var lx = Math.floor((px - tr.x) / S);
+    var ly = Math.floor((py - tr.y) / S);
+    var relRow = Math.floor((ly - PAD_Y) / LINE_H);
     var r = Math.max(0, Math.min(lines.length - 1, doc.scrollTop + relRow));
     var ln = lines[r];
-    var targetX = (px - (tr.x + PAD_X)) + doc.scrollX;
+    var targetX = (lx - PAD_X) + doc.scrollX;
     if (targetX <= 0) return ln.start;
 
     var bestIdx = ln.start;
@@ -489,7 +502,7 @@
     }
 
     if (!doc.wordWrap) {
-      var availW = Math.max(24, view.textRect.w - PAD_X * 2 - 4);
+      var availW = Math.max(24, (view.logTextW || view.textRect.w) - PAD_X * 2 - 4);
       if (pos.xPx < doc.scrollX) {
         doc.scrollX = Math.max(0, pos.xPx - 16);
       } else if (pos.xPx > doc.scrollX + availW) {
@@ -1252,7 +1265,7 @@
     ctx.fillStyle = G.COLORS.white;
     ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
 
-    // Draw corner box if both scrollbars are shown
+    // Draw corner box if both scrollbars are shown (always 1x Windows 3.11 chrome)
     if (view.hBar && view.vBar) {
       ctx.fillStyle = G.COLORS.btnFace;
       ctx.fillRect(cr.x + cr.w - 16, cr.y + cr.h - 16, 16, 16);
@@ -1261,67 +1274,75 @@
       ctx.fillRect(cr.x + cr.w - 16, cr.y + cr.h - 16, 16, 1);
     }
 
-    // Clip to text area
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(tr.x, tr.y, tr.w, tr.h);
-    ctx.clip();
+    function paintTextEditor(tCtx, trBox) {
+      tCtx.fillStyle = G.COLORS.white;
+      tCtx.fillRect(trBox.x, trBox.y, trBox.w, trBox.h);
 
-    var sel = getOrderedSel();
-    var hasSel = sel.start !== sel.end;
-    var baseX = tr.x + PAD_X - doc.scrollX;
-    var maxVis = view.visibleRows + 1;
+      var sel = getOrderedSel();
+      var hasSel = sel.start !== sel.end;
+      var baseX = trBox.x + PAD_X - doc.scrollX;
+      var maxVis = view.visibleRows + 1;
 
-    for (var i = 0; i < maxVis; i++) {
-      var r = doc.scrollTop + i;
-      if (r >= view.lines.length) break;
-      var ln = view.lines[r];
-      var ry = tr.y + PAD_Y + i * LINE_H;
-      if (ry >= tr.y + tr.h) break;
+      for (var i = 0; i < maxVis; i++) {
+        var r = doc.scrollTop + i;
+        if (r >= view.lines.length) break;
+        var ln = view.lines[r];
+        var ry = trBox.y + PAD_Y + i * LINE_H;
+        if (ry >= trBox.y + trBox.h) break;
 
-      var expanded = expandTabsForRender(ln.str);
-      if (hasSel && isActive && sel.end > ln.start && sel.start <= ln.end) {
-        var s0 = Math.max(ln.start, sel.start);
-        var s1 = Math.min(ln.end, sel.end);
-        var preStr = doc.text.slice(ln.start, s0);
-        var midStr = doc.text.slice(s0, s1);
-        var postStr = doc.text.slice(s1, ln.end);
+        var expanded = expandTabsForRender(ln.str);
+        if (hasSel && isActive && sel.end > ln.start && sel.start <= ln.end) {
+          var s0 = Math.max(ln.start, sel.start);
+          var s1 = Math.min(ln.end, sel.end);
+          var preStr = doc.text.slice(ln.start, s0);
+          var midStr = doc.text.slice(s0, s1);
+          var postStr = doc.text.slice(s1, ln.end);
 
-        var preW = measureSubstr(preStr);
-        var midW = measureSubstr(midStr);
-        // Include newline highlight stub when selection spans past end of line
-        var nlStub = (sel.end > ln.end && doc.text.charAt(ln.end) === '\n') ? 4 : 0;
+          var preW = measureSubstr(preStr);
+          var midW = measureSubstr(midStr);
+          // Include newline highlight stub when selection spans past end of line
+          var nlStub = (sel.end > ln.end && doc.text.charAt(ln.end) === '\n') ? 4 : 0;
 
-        if (preStr) {
-          G.drawTextOn(ctx, expandTabsForRender(preStr), baseX, ry, G.COLORS.black, false);
+          if (preStr) {
+            G.drawTextOn(tCtx, expandTabsForRender(preStr), baseX, ry, G.COLORS.black, false);
+          }
+          tCtx.fillStyle = G.COLORS.activeCaption;
+          tCtx.fillRect(baseX + preW - 1, ry + 1, midW + nlStub + 2, LINE_H - 1);
+          if (midStr) {
+            G.drawTextOn(tCtx, expandTabsForRender(midStr), baseX + preW, ry, G.COLORS.white, false);
+          }
+          if (postStr) {
+            G.drawTextOn(tCtx, expandTabsForRender(postStr), baseX + preW + midW + (midW > 0 ? 2 : 0), ry, G.COLORS.black, false);
+          }
+        } else if (expanded) {
+          G.drawTextOn(tCtx, expanded, baseX, ry, G.COLORS.black, false);
         }
-        ctx.fillStyle = G.COLORS.activeCaption;
-        ctx.fillRect(baseX + preW - 1, ry + 1, midW + nlStub + 2, LINE_H - 1);
-        if (midStr) {
-          G.drawTextOn(ctx, expandTabsForRender(midStr), baseX + preW, ry, G.COLORS.white, false);
+      }
+
+      // Blinking vertical I-beam insertion caret when active & no range selection
+      if (isActive && !hasSel && !window.USER.hasModal() && !window.USER.hasOpenMenu() && window.USER.isCaretVisible()) {
+        var cPos = findLineColForIndex(doc.selEnd);
+        if (cPos.row >= doc.scrollTop && cPos.row <= doc.scrollTop + view.visibleRows) {
+          var cx = baseX + cPos.xPx;
+          var cy = trBox.y + PAD_Y + (cPos.row - doc.scrollTop) * LINE_H + 1;
+          tCtx.fillStyle = G.COLORS.black;
+          tCtx.fillRect(cx, cy, 1, LINE_H - 2);
         }
-        if (postStr) {
-          G.drawTextOn(ctx, expandTabsForRender(postStr), baseX + preW + midW + (midW > 0 ? 2 : 0), ry, G.COLORS.black, false);
-        }
-      } else if (expanded) {
-        G.drawTextOn(ctx, expanded, baseX, ry, G.COLORS.black, false);
       }
     }
 
-    // Blinking vertical I-beam insertion caret when active & no range selection
-    if (isActive && !hasSel && !window.USER.hasModal() && !window.USER.hasOpenMenu() && window.USER.isCaretVisible()) {
-      var cPos = findLineColForIndex(doc.selEnd);
-      if (cPos.row >= doc.scrollTop && cPos.row <= doc.scrollTop + view.visibleRows) {
-        var cx = baseX + cPos.xPx;
-        var cy = tr.y + PAD_Y + (cPos.row - doc.scrollTop) * LINE_H + 1;
-        ctx.fillStyle = G.COLORS.black;
-        ctx.fillRect(cx, cy, 1, LINE_H - 2);
-      }
+    if (view.zoom === 2 && window.USER.drawZoomedRect) {
+      window.USER.drawZoomedRect(ctx, tr, paintTextEditor);
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(tr.x, tr.y, tr.w, tr.h);
+      ctx.clip();
+      paintTextEditor(ctx, tr);
+      ctx.restore();
     }
 
-    ctx.restore();
-
-    // ScrollBars
+    // ScrollBars (always crisp 1x Windows 3.11 controls)
     G.drawScrollBar(ctx, view.vBar, sbPress.axis === 'v' ? sbPress.part : null);
     if (view.hBar) {
       G.drawScrollBar(ctx, view.hBar, sbPress.axis === 'h' ? sbPress.part : null);
@@ -1649,12 +1670,17 @@
 
   function getEditField() {
     var tr = view.textRect;
+    var S = view.zoom || 1;
     var pos = findLineColForIndex(doc.selEnd);
     var row = Math.max(0, Math.min(view.visibleRows - 1, pos.row - doc.scrollTop));
     return {
       stream: true,
       rect: tr,
-      caret: { x: tr.x + PAD_X - doc.scrollX + pos.xPx, y: tr.y + PAD_Y + row * LINE_H, h: LINE_H },
+      caret: {
+        x: tr.x + (PAD_X - doc.scrollX + pos.xPx) * S,
+        y: tr.y + (PAD_Y + row * LINE_H) * S,
+        h: LINE_H * S
+      },
       type: typeFromKeyboard
     };
   }
@@ -1679,6 +1705,8 @@
       h: 264,
       minW: 216,
       minH: 136,
+      handlesOwnZoom: true,
+      keepContainerOnZoom: true,
       resizable: true,
       maximizable: true,
       minimizable: true,
