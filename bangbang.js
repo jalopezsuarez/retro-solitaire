@@ -549,8 +549,8 @@
     var lvl = settings.cpuLevel;
     var signV = Math.random() < 0.5 ? -1 : 1;
     var signA = Math.random() < 0.5 ? -1 : 1;
-    var initVelSpan = lvl === 0 ? (45 + Math.random() * 42) : (lvl === 1 ? (22 + Math.random() * 26) : (8 + Math.random() * 13));
-    var initAngSpan = lvl === 0 ? (2.5 + Math.random() * 3.5) : (lvl === 1 ? (1.0 + Math.random() * 2.0) : (0.2 + Math.random() * 0.8));
+    var initVelSpan = lvl === 0 ? (34 + Math.random() * 32) : (lvl === 1 ? (16 + Math.random() * 20) : (4 + Math.random() * 10));
+    var initAngSpan = lvl === 0 ? (1.8 + Math.random() * 2.2) : (lvl === 1 ? (0.7 + Math.random() * 1.3) : (0.1 + Math.random() * 0.4));
 
     cpuMemory.baseAngle = 48 + randInt(25); // 48..72 deg preferred arc for this battle
     cpuMemory.shots = 0;
@@ -654,13 +654,14 @@
     var ideal = findIdealCpuSolution(cpuMemory.baseAngle);
 
     if (cpuMemory.shots > 0) {
+      var decay = 1 / (1 + cpuMemory.shots * 0.65);
       var shrink = lvl === 0
-        ? (0.55 + Math.random() * 0.24)
-        : (lvl === 1 ? (0.34 + Math.random() * 0.22) : (0.15 + Math.random() * 0.14));
-      var jitterV = (Math.random() - 0.5) * (lvl === 0 ? 22 : (lvl === 1 ? 8 : 2.4));
-      var jitterA = (Math.random() - 0.5) * (lvl === 0 ? 2.0 : (lvl === 1 ? 0.7 : 0.2));
+        ? (0.54 + Math.random() * 0.18)
+        : (lvl === 1 ? (0.32 + Math.random() * 0.18) : (0.14 + Math.random() * 0.12));
+      var jitterV = (Math.random() - 0.5) * (lvl === 0 ? 11 : (lvl === 1 ? 4.2 : 1.2)) * decay;
+      var jitterA = (Math.random() - 0.5) * (lvl === 0 ? 1.0 : (lvl === 1 ? 0.35 : 0.1)) * decay;
       cpuMemory.errVel = -cpuMemory.errVel * shrink + jitterV;
-      cpuMemory.errAngle = cpuMemory.errAngle * 0.38 + jitterA;
+      cpuMemory.errAngle = cpuMemory.errAngle * 0.32 + jitterA;
     }
 
     var chosenAngle = Math.max(5, Math.min(90, Math.round((ideal.angle + cpuMemory.errAngle) * 10) / 10));
