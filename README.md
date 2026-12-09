@@ -14,7 +14,7 @@ Recreación **pixel-perfect** del escritorio de **Microsoft Windows 3.11** con *
 | `cards.js` | `CARDS.DLL` | Las 52 cartas y los 12 reversos animados originales |
 | `progman.js` | `PROGMAN.EXE` | Administrador de programas MDI con los grupos `Main`, `Accessories`, `Games` y `StartUp` |
 | `sol.js` | `SOL.EXE` | Solitario Klondike con la animación original de victoria |
-| `winmine.js` | `WINMINE.EXE` | Buscaminas con los mapas de bits originales (`blocks.bmp`, `button.bmp`, `led.bmp`) |
+| `winmine.js` | `WINMINE.EXE` | Buscaminas con los mapas de bits originales (`blocks.bmp`, `button.bmp`, `led.bmp`) y opción `Zoom 2x` en el menú `Game` |
 | `bangbang.js` | `BANGBANG.EXE` | Clásico juego de artillería de David B. Lutton II (1990) con sus sprites originales VGA, modo contra la máquina (`vs. Computer`: `Novice` / `Skilled` / `Ace`), viento, cráteres (`Divots`) y archivos `.SAV` |
 | `notepad.js` | `NOTEPAD.EXE` | Bloc de notas: `Word Wrap`, Buscar, Hora/Fecha (`F5`), `.LOG`, Deshacer, Cortar/Copiar/Pegar y archivos virtuales en `C:\WINDOWS` |
 | `calc.js` | `CALC.EXE` | Calculadora estándar y científica (teclas blancas con bordes de color al estilo de 3.11): Hex/Dec/Oct/Bin, trigonometría y cuadro de estadísticas |
